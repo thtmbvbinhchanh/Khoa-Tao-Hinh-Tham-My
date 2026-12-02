@@ -993,6 +993,16 @@
 
         const SCIENCE_PASSCODE = "thtm@2025";
 
+        function safeGetJsonArray(key) {
+            try {
+                const raw = localStorage.getItem(key);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
         let state = {
             currentDoctorId: localStorage.getItem('wc_doctor_id') || 'bs-loc',
             activeTab: 'mine',
@@ -1004,7 +1014,7 @@
             autoSaveToPhone: localStorage.getItem('wc_auto_save_phone') !== 'false',
             appsScriptUrl: localStorage.getItem('wc_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
             patients: [],
-            deletedIds: JSON.parse(localStorage.getItem('wc_deleted_ids') || '[]'),
+            deletedIds: safeGetJsonArray('wc_deleted_ids'),
             activeDetailPatientId: null,
             pendingPhotos: [],
             newPatientPendingPhotos: [],
@@ -1152,48 +1162,61 @@
         // =====================================================================
         // 3. KHỞI TẠO & ĐỒNG BỘ TỰ ĐỘNG
         // =====================================================================
-        document.addEventListener('DOMContentLoaded', async () => {
-            if (!state.appsScriptUrl && DEFAULT_APPS_SCRIPT_URL) {
-                state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
-                localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
-            }
-            populateDoctorDropdowns();
-            applyDisplayModeClass();
-            updateCloudStatusBadge();
-            await loadLocalData();
-            renderAll();
-            if (window.lucide) lucide.createIcons();
+        async function initWoundCareApp() {
+            try {
+                if (!state.appsScriptUrl && DEFAULT_APPS_SCRIPT_URL) {
+                    state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+                    localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+                }
+                populateDoctorDropdowns();
+                applyDisplayModeClass();
+                updateCloudStatusBadge();
+                await loadLocalData();
+                renderAll();
+                if (window.lucide) {
+                    try { lucide.createIcons(); } catch (e) {}
+                }
 
-            if (state.appsScriptUrl) {
+                if (state.appsScriptUrl) {
+                    syncFromGoogleCloud(true);
+                }
+            } catch (err) {
+                console.error('Init error:', err);
+                renderAll();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initWoundCareApp);
+        } else {
+            initWoundCareApp();
+        }
+
+        // Tự động đồng bộ nền mỗi 30 giây và khi quay lại ứng dụng trên điện thoại
+        setInterval(() => {
+            if (state.appsScriptUrl && document.visibilityState === 'visible') {
                 syncFromGoogleCloud(true);
             }
+        }, 30000);
 
-            // Tự động đồng bộ nền mỗi 30 giây và khi quay lại ứng dụng trên điện thoại
-            setInterval(() => {
-                if (state.appsScriptUrl && document.visibilityState === 'visible') {
-                    syncFromGoogleCloud(true);
-                }
-            }, 30000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && state.appsScriptUrl) {
+                syncFromGoogleCloud(true);
+            }
+        });
 
-            document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && state.appsScriptUrl) {
-                    syncFromGoogleCloud(true);
-                }
-            });
-
-            document.addEventListener('keydown', (e) => {
-                const lb = document.getElementById('briefing-lightbox-modal');
-                const br = document.getElementById('briefing-modal');
-                if (lb && !lb.classList.contains('hidden')) {
-                    if (e.key === 'Escape') closeBriefingLightbox();
-                    return;
-                }
-                if (br && !br.classList.contains('hidden')) {
-                    if (e.key === 'ArrowRight') nextBriefingSlide();
-                    if (e.key === 'ArrowLeft') prevBriefingSlide();
-                    if (e.key === 'Escape') closeBriefingMode();
-                }
-            });
+        document.addEventListener('keydown', (e) => {
+            const lb = document.getElementById('briefing-lightbox-modal');
+            const br = document.getElementById('briefing-modal');
+            if (lb && !lb.classList.contains('hidden')) {
+                if (e.key === 'Escape') closeBriefingLightbox();
+                return;
+            }
+            if (br && !br.classList.contains('hidden')) {
+                if (e.key === 'ArrowRight') nextBriefingSlide();
+                if (e.key === 'ArrowLeft') prevBriefingSlide();
+                if (e.key === 'Escape') closeBriefingMode();
+            }
         });
 
         function populateDoctorDropdowns() {
@@ -1503,25 +1526,6 @@
                     </div>
                 `;
             }).join('');
-        }
-
-        // NON-DESTRUCTIVE MERGE: Preserves existing local & cloud patients and sessions
-        function mergePatientLists(localList, cloudList) {
-            const map = {};
-            (localList || []).forEach(p => { map[p.id] = p; });
-            (cloudList || []).forEach(cp => {
-                if (!map[cp.id]) {
-                    map[cp.id] = cp;
-                } else {
-                    const lp = map[cp.id];
-                    const sesMap = {};
-                    (lp.sessions || []).forEach(s => { sesMap[s.id] = s; });
-                    (cp.sessions || []).forEach(s => { sesMap[s.id] = s; });
-                    const mergedSessions = Object.values(sesMap).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-                    map[cp.id] = Object.assign({}, lp, cp, { sessions: mergedSessions });
-                }
-            });
-            return Object.values(map);
         }
 
         // =====================================================================
@@ -2139,18 +2143,6 @@
             renderAll();
             openPatientDetail(patientId);
             showToast('Đã xóa vĩnh viễn đợt chụp khỏi hồ sơ.', 'info');
-            syncToGoogleCloud('savePatient', patient, null);
-        }
-
-        async function deleteSessionFromPatient(patientId, sessionId) {
-            const patient = state.patients.find(p => p.id === patientId);
-            if (!patient) return;
-            patient.sessions = (patient.sessions || []).filter(s => s.id !== sessionId);
-
-            await saveLocalData();
-            renderAll();
-            openPatientDetail(patientId);
-            showToast('Đã xóa đợt chụp khỏi hồ sơ.', 'info');
             syncToGoogleCloud('savePatient', patient, null);
         }
 
