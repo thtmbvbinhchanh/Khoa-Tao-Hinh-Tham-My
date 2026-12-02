@@ -260,7 +260,7 @@
     <!-- ===================================================================== -->
     <!-- MODAL 1: CHỤP / CẬP NHẬT VẾT THƯƠNG HẰNG NGÀY                         -->
     <!-- ===================================================================== -->
-    <div id="update-modal" class="fixed inset-0 z-50 hidden bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="update-modal" class="fixed inset-0 z-[65] hidden bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
         <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[94vh] flex flex-col overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                 <div class="min-w-0">
@@ -1004,6 +1004,7 @@
             autoSaveToPhone: localStorage.getItem('wc_auto_save_phone') !== 'false',
             appsScriptUrl: localStorage.getItem('wc_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
             patients: [],
+            deletedIds: JSON.parse(localStorage.getItem('wc_deleted_ids') || '[]'),
             activeDetailPatientId: null,
             pendingPhotos: [],
             newPatientPendingPhotos: [],
@@ -1027,49 +1028,109 @@
         };
 
         // =====================================================================
-        // 2. INDEXEDDB STORAGE ENGINE (Dung lượng lớn cho điện thoại)
+        // 2. INDEXEDDB STORAGE (Dung lượng lớn cho điện thoại, không giới hạn 5MB)
         // =====================================================================
-        const DB_NAME = 'WoundCareKhoaTH_DB';
+        const DB_NAME = 'WoundCareKhoaTaoHinhDB';
         const STORE_NAME = 'appData';
 
         function openWoundCareIDB() {
             return new Promise((resolve, reject) => {
-                const req = indexedDB.open(DB_NAME, 1);
-                req.onupgradeneeded = (e) => {
+                if (!window.indexedDB) {
+                    reject(new Error('IndexedDB not supported'));
+                    return;
+                }
+                const request = indexedDB.open(DB_NAME, 1);
+                request.onupgradeneeded = (e) => {
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains(STORE_NAME)) {
                         db.createObjectStore(STORE_NAME);
                     }
                 };
-                req.onsuccess = (e) => resolve(e.target.result);
-                req.onerror = (e) => reject(e.target.error);
+                request.onsuccess = (e) => resolve(e.target.result);
+                request.onerror = (e) => reject(e.target.error);
             });
         }
 
         async function loadLocalData() {
             try {
-                // Dọn sạch cache localStorage cũ nếu còn sót lại để tránh báo đầy 5MB
-                if (localStorage.getItem('wc_patients_v1')) {
-                    localStorage.removeItem('wc_patients_v1');
-                }
+                localStorage.removeItem('wc_patients_v1');
                 const db = await openWoundCareIDB();
                 return new Promise((resolve) => {
                     const tx = db.transaction(STORE_NAME, 'readonly');
                     const store = tx.objectStore(STORE_NAME);
                     const req = store.get('patients');
                     req.onsuccess = () => {
-                        state.patients = Array.isArray(req.result) ? req.result : [];
-                        resolve(state.patients);
+                        if (Array.isArray(req.result)) {
+                            const deletedSet = new Set(state.deletedIds || []);
+                            state.patients = req.result
+                                .filter(p => !deletedSet.has(p.id))
+                                .map(p => ({
+                                    ...p,
+                                    sessions: (p.sessions || [])
+                                        .filter(s => !deletedSet.has(s.id))
+                                        .map(s => ({
+                                            ...s,
+                                            photos: (s.photos || []).filter((ph, idx) => !deletedSet.has(ph.id || `${s.id}_idx_${idx}`))
+                                        }))
+                                        .filter(s => s.photos && s.photos.length > 0)
+                                }));
+                        }
+                        resolve();
                     };
-                    req.onerror = () => {
-                        state.patients = [];
-                        resolve([]);
-                    };
+                    req.onerror = () => resolve();
                 });
             } catch (e) {
                 console.warn('IDB load warning:', e);
-                state.patients = [];
-                return [];
+            }
+        }
+
+        // NON-DESTRUCTIVE MERGE: Preserves existing local & cloud patients and sessions while respecting deletions
+        function mergePatientLists(localList, cloudList) {
+            const deletedSet = new Set(state.deletedIds || []);
+            const filterDeleted = (sessions) => (sessions || [])
+                .filter(s => !deletedSet.has(s.id))
+                .map(s => ({
+                    ...s,
+                    photos: (s.photos || []).filter((ph, idx) => !deletedSet.has(ph.id || `${s.id}_idx_${idx}`))
+                }))
+                .filter(s => s.photos && s.photos.length > 0);
+
+            const map = {};
+            (localList || []).forEach(p => {
+                if (!deletedSet.has(p.id)) {
+                    map[p.id] = { ...p, sessions: filterDeleted(p.sessions) };
+                }
+            });
+            (cloudList || []).forEach(cp => {
+                if (deletedSet.has(cp.id)) return;
+                const cleanCloudSessions = filterDeleted(cp.sessions);
+                if (!map[cp.id]) {
+                    map[cp.id] = { ...cp, sessions: cleanCloudSessions };
+                } else {
+                    const lp = map[cp.id];
+                    const sesMap = {};
+                    (lp.sessions || []).forEach(s => { sesMap[s.id] = s; });
+                    cleanCloudSessions.forEach(s => {
+                        if (!sesMap[s.id]) {
+                            sesMap[s.id] = s;
+                        } else {
+                            // Giữ bản có ít ảnh hơn nếu người dùng vừa xóa bớt ảnh trong đợt đó
+                            sesMap[s.id] = (sesMap[s.id].photos.length <= s.photos.length) ? sesMap[s.id] : s;
+                        }
+                    });
+                    const mergedSessions = Object.values(sesMap).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                    map[cp.id] = Object.assign({}, lp, cp, { sessions: mergedSessions });
+                }
+            });
+            return Object.values(map);
+        }
+
+        function markAsDeleted(id) {
+            if (!id) return;
+            if (!state.deletedIds.includes(id)) {
+                state.deletedIds.push(id);
+                if (state.deletedIds.length > 500) state.deletedIds.shift();
+                localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds));
             }
         }
 
@@ -2050,15 +2111,34 @@
             const ses = (patient.sessions || []).find(s => s.id === sessionId);
             if (!ses || !ses.photos) return;
 
+            const targetPhoto = ses.photos[photoIdx];
+            if (targetPhoto) {
+                markAsDeleted(targetPhoto.id || `${sessionId}_idx_${photoIdx}`);
+            }
+
             ses.photos.splice(photoIdx, 1);
             if (ses.photos.length === 0) {
+                markAsDeleted(sessionId);
                 patient.sessions = patient.sessions.filter(s => s.id !== sessionId);
             }
 
             await saveLocalData();
             renderAll();
             openPatientDetail(patientId);
-            showToast('Đã xóa hình ảnh nhầm khỏi diễn tiến bệnh.', 'info');
+            showToast('Đã xóa vĩnh viễn hình ảnh nhầm khỏi diễn tiến bệnh.', 'info');
+            syncToGoogleCloud('savePatient', patient, null);
+        }
+
+        async function deleteSessionFromPatient(patientId, sessionId) {
+            const patient = state.patients.find(p => p.id === patientId);
+            if (!patient) return;
+            markAsDeleted(sessionId);
+            patient.sessions = (patient.sessions || []).filter(s => s.id !== sessionId);
+
+            await saveLocalData();
+            renderAll();
+            openPatientDetail(patientId);
+            showToast('Đã xóa vĩnh viễn đợt chụp khỏi hồ sơ.', 'info');
             syncToGoogleCloud('savePatient', patient, null);
         }
 
@@ -2124,6 +2204,7 @@
             const patient = state.patients.find(p => p.id === state.activeDetailPatientId);
             if (!patient) return;
 
+            markAsDeleted(patient.id);
             state.patients = state.patients.filter(p => p.id !== patient.id);
             closeModal('delete-patient-modal');
             closeModal('detail-modal');
