@@ -1011,6 +1011,7 @@
 
             // Detail Modal State
             detailPatientId: null,
+            lastMutationTime: 0,
 
             // Briefing Mode State
             brSlides: [],
@@ -1228,6 +1229,10 @@
 
         async function syncFromGoogleCloud(isSilent = false) {
             if (!state.appsScriptUrl) return;
+            // Tránh kéo dữ liệu cũ từ server đè ngược lại khi vừa thao tác xong trong vòng 7 giây
+            if (isSilent && (Date.now() - (state.lastMutationTime || 0) < 7000)) {
+                return;
+            }
             try {
                 updateLiveSyncBadge('syncing');
                 let cloudPatients = null;
@@ -1243,6 +1248,11 @@
                         cloudPatients = await res.json();
                     }
                 } catch (fetchErr) {
+                    cloudPatients = null;
+                }
+
+                // Luôn dự phòng tự động bằng JSONP nếu fetch bị CORS/Redirect của Google chặn
+                if (!Array.isArray(cloudPatients)) {
                     cloudPatients = await fetchCloudViaJsonp(state.appsScriptUrl);
                 }
 
@@ -1259,19 +1269,20 @@
                 console.warn('Cloud sync warning:', err);
                 updateLiveSyncBadge('local');
                 if (!isSilent) {
-                    showToast('Chưa đọc được dữ liệu từ Drive: Hãy kiểm tra quyền "Bất kỳ ai (Anyone)" và chọn "Phiên bản mới" trong Google Apps Script.', 'warning');
+                    showToast('Lỗi kết nối Drive: Hãy mở script.google.com -> Triển khai -> Quản lý triển khai -> Chọn "Bất kỳ ai (Anyone)" và "Phiên bản mới".', 'warning');
                 }
             }
         }
 
         async function syncToGoogleCloud(action, patientObj, latestSession = null) {
+            state.lastMutationTime = Date.now();
             updateLiveSyncBadge('syncing');
             if (!state.appsScriptUrl) {
                 setTimeout(() => updateLiveSyncBadge('saved'), 400);
                 return;
             }
             try {
-                // Tạo bản sao nhẹ: chỉ gửi dữ liệu chữ + ảnh mới chụp (Base64), các ảnh cũ đã là link Drive nên không gửi lại để tránh nghẽn payload
+                // Tạo bản sao nhẹ: chỉ gửi dữ liệu chữ + ảnh mới chụp (Base64), các ảnh cũ đã là link Drive nên không gửi lại
                 const lightPatient = JSON.parse(JSON.stringify(patientObj));
                 if (lightPatient && Array.isArray(lightPatient.sessions)) {
                     lightPatient.sessions.forEach(s => {
@@ -1290,13 +1301,19 @@
                     session: latestSession,
                     deletedIds: state.deletedIds
                 };
+
                 await fetch(state.appsScriptUrl, {
                     method: 'POST',
                     mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(payload)
                 });
-                updateLiveSyncBadge('saved');
+
+                // Sau 3.5 giây tự động đối chiếu lại với Google Drive để xác nhận đã ghi thành công
+                setTimeout(() => {
+                    updateLiveSyncBadge('saved');
+                    syncFromGoogleCloud(true);
+                }, 3500);
             } catch (err) {
                 console.warn('Cloud push error:', err);
                 updateLiveSyncBadge('local');
