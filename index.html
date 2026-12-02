@@ -276,7 +276,10 @@
                     <div id="upd-photos-grid" class="grid grid-cols-2 gap-2.5">
                         <!-- Populated by JS -->
                     </div>
-                    <input type="file" id="upd-camera-input" accept="image/*" capture="environment" multiple onchange="handleMultiPhotoSelect(event)" class="hidden">
+                    <!-- Camera capture input -->
+                    <input type="file" id="upd-camera-input" accept="image/*" capture="environment" onchange="handleMultiPhotoSelect(event)" class="hidden">
+                    <!-- Gallery / Computer upload input -->
+                    <input type="file" id="upd-gallery-input" accept="image/*" multiple onchange="handleMultiPhotoSelect(event)" class="hidden">
                 </div>
 
                 <!-- Drive Path Preview -->
@@ -404,18 +407,24 @@
                         <i data-lucide="images" class="w-4 h-4 text-medical-600"></i>
                         <span>Lịch sử hình ảnh vết thương (<span id="det-session-count">0</span> đợt chụp)</span>
                     </h4>
-                    <div id="det-timeline-list" class="space-y-4 relative before:absolute before:inset-y-0 before:left-3.5 before:w-0.5 before:bg-slate-200 pl-9">
+                    <div id="det-timeline-list" class="relative pl-6 border-l-2 border-medical-200 space-y-4">
                         <!-- Populated by JS -->
                     </div>
                 </div>
             </div>
 
-            <!-- Footer: Discharge / Re-admit Button -->
-            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
-                <button id="det-discharge-btn" onclick="handleDischargeToggle()" class="text-xs sm:text-sm font-bold text-tealmed-700 bg-tealmed-50 hover:bg-tealmed-100 border border-tealmed-200 px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
-                    <i data-lucide="archive" class="w-4 h-4"></i>
-                    <span id="det-discharge-text">Cho xuất viện (Lưu trữ vĩnh viễn)</span>
-                </button>
+            <!-- Footer: Discharge / Re-admit & Password-Protected Delete Button -->
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <button id="det-discharge-btn" onclick="handleDischargeToggle()" class="text-xs sm:text-sm font-bold text-tealmed-700 bg-tealmed-50 hover:bg-tealmed-100 border border-tealmed-200 px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i data-lucide="archive" class="w-4 h-4"></i>
+                        <span id="det-discharge-text">Cho xuất viện (Lưu trữ vĩnh viễn)</span>
+                    </button>
+                    <button id="det-delete-patient-btn" onclick="openDeletePatientModal()" class="text-xs sm:text-sm font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5" title="Xóa bệnh nhân test (Yêu cầu mật khẩu)">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Xóa ca test</span>
+                    </button>
+                </div>
                 <button onclick="closeModal('detail-modal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs sm:text-sm rounded-xl">
                     Đóng
                 </button>
@@ -484,9 +493,20 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Ảnh vết thương lúc nhập viện (Có thể chọn nhiều góc)</label>
-                    <input type="file" id="np-photos" accept="image/*" capture="environment" multiple class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-medical-50 file:text-medical-700 hover:file:bg-medical-100">
-                    <p class="text-[11px] text-slate-400 mt-1">Tự động nén &lt;1MB/ảnh. Nếu bỏ trống, hệ thống tạo ảnh minh họa ban đầu.</p>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Ảnh vết thương lúc nhập viện (Tùy chọn)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="document.getElementById('np-camera-photos').click()" class="px-3 py-2.5 rounded-xl border border-medical-300 bg-medical-50 hover:bg-medical-100 text-medical-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                            <span>Chụp ảnh ngay</span>
+                        </button>
+                        <button type="button" onclick="document.getElementById('np-gallery-photos').click()" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="image-plus" class="w-4 h-4"></i>
+                            <span>Chọn từ máy / Thư viện</span>
+                        </button>
+                    </div>
+                    <input type="file" id="np-camera-photos" accept="image/*" capture="environment" onchange="handleNewPatientFilePreview(event)" class="hidden">
+                    <input type="file" id="np-gallery-photos" accept="image/*" multiple onchange="handleNewPatientFilePreview(event)" class="hidden">
+                    <p id="np-photos-status" class="text-[11px] text-slate-500 mt-1.5">Tự động nén &lt;1MB/ảnh. Có thể chọn nhiều góc.</p>
                 </div>
 
                 <div class="pt-2 flex items-center gap-2">
@@ -500,119 +520,97 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL 4: CHẾ ĐỘ GIAO BAN KHOA (FULLSCREEN MULTI-ANGLE & TIME COMPARE)  -->
+    <!-- MODAL 4: CHẾ ĐỘ GIAO BAN KHOA (FULLSCREEN BRIEFING SLIDES)             -->
     <!-- ===================================================================== -->
     <div id="briefing-modal" class="fixed inset-0 z-50 hidden bg-slate-950 text-white flex flex-col">
-        <!-- Top Briefing Toolbar -->
-        <div class="px-3 sm:px-6 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 sm:gap-3">
-                <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-extrabold flex items-center gap-1.5">
-                    <i data-lucide="presentation" class="w-3.5 h-3.5"></i>
-                    <span>GIAO BAN KHOA</span>
-                </span>
-                <span id="br-counter" class="text-xs sm:text-sm font-bold text-slate-200">Ca 1 / 5</span>
-                <!-- Doctor Quick-Jump Bar -->
-                <div id="br-doctor-pills" class="hidden xl:flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/70">
+        <!-- Top Briefing Bar -->
+        <div class="px-3 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <button onclick="closeBriefingMode()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span>Thoát</span>
+                </button>
+                <span id="br-counter" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-xs">Ca 1 / 1</span>
+                <div id="br-doctor-pills" class="hidden lg:flex items-center gap-1">
                     <!-- Populated by JS -->
                 </div>
             </div>
 
-            <div class="flex items-center gap-1.5 sm:gap-2">
-                <!-- Export PowerPoint Backup -->
-                <button onclick="exportBriefingPPTX()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
-                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-orange-400"></i>
-                    <span class="hidden sm:inline">Xuất .PPTX dự phòng</span>
+            <div class="flex items-center gap-2">
+                <button onclick="exportBriefingPPTX()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Xuất PowerPoint (.pptx)</span>
                     <span class="sm:hidden">.PPTX</span>
                 </button>
-
-                <!-- Print / PDF -->
-                <button onclick="printBriefingPDF()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
-                    <i data-lucide="printer" class="w-3.5 h-3.5 text-sky-400"></i>
+                <button onclick="printBriefingPDF()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-tealmed-300 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="printer" class="w-3.5 h-3.5"></i>
                     <span class="hidden sm:inline">In / PDF</span>
-                </button>
-
-                <!-- Exit Briefing -->
-                <button onclick="closeBriefingMode()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1 transition">
-                    <i data-lucide="x" class="w-4 h-4"></i>
-                    <span>Thoát</span>
                 </button>
             </div>
         </div>
 
-        <!-- Main Slide Body -->
-        <div class="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6 flex items-center justify-center">
-            <div class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
-                
-                <!-- Left Column: Clinical Summary & Live Directive (4 cols) -->
-                <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
-                    <div class="space-y-3.5">
-                        <!-- Bed + Doctor Badge -->
+        <!-- Slide Content Area -->
+        <div class="flex-1 overflow-y-auto p-3 sm:p-6">
+            <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 h-full">
+                <!-- Left Column: Patient Clinical Info & Directives (4 cols) -->
+                <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+                    <div class="space-y-3">
                         <div class="flex items-center justify-between gap-2">
-                            <span id="br-bed" class="px-3 py-1 rounded-lg bg-medical-600 text-white font-extrabold text-xs sm:text-sm">P.201 - G.02</span>
-                            <span id="br-doctor" class="px-3 py-1 rounded-lg bg-tealmed-950 text-tealmed-300 border border-tealmed-800 text-xs font-bold">BS Ngọc</span>
+                            <span id="br-bed" class="px-3 py-1 rounded-xl bg-medical-600 text-white font-extrabold text-sm">G.01</span>
+                            <span id="br-doctor" class="px-3 py-1 rounded-xl bg-tealmed-950 text-tealmed-300 border border-tealmed-800 font-bold text-xs">BS Lộc</span>
                         </div>
 
-                        <!-- Name, BirthYear, Gender, HSBA -->
                         <div>
-                            <h2 id="br-name" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Nguyễn Văn Hùng</h2>
-                            <p id="br-meta" class="text-xs text-slate-400 mt-1">Nam • Sinh năm 1968 • HSBA: BA26-0812 • Ngày ĐT: 9</p>
+                            <h2 id="br-name" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Tên bệnh nhân</h2>
+                            <p id="br-meta" class="text-xs text-slate-400 mt-0.5">Thông tin hành chính</p>
                         </div>
 
-                        <!-- Diagnosis -->
-                        <div class="bg-slate-800/80 rounded-xl p-3 border border-slate-700/70">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Chẩn đoán / Vị trí tổn thương</span>
-                            <p id="br-diagnosis" class="text-xs sm:text-sm font-semibold text-slate-100 mt-1 leading-snug"></p>
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 block mb-1">Chẩn đoán</span>
+                            <p id="br-diagnosis" class="text-xs sm:text-sm font-semibold text-slate-100 leading-relaxed"></p>
                         </div>
 
-                        <!-- Selected Comparison Summary (Mốc B details) -->
-                        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-700/50 space-y-2">
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
                             <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-tealmed-400">Ghi nhận tại Mốc B</span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-tealmed-400">Diễn tiến mốc B</span>
                                 <span id="br-mocb-updater" class="text-[11px] text-slate-400"></span>
                             </div>
                             <div id="br-tags" class="flex flex-wrap gap-1.5"></div>
-                            <p id="br-note" class="text-xs sm:text-sm text-slate-200 italic leading-relaxed"></p>
+                            <p id="br-note" class="text-xs text-slate-300 italic"></p>
                         </div>
                     </div>
 
-                    <!-- Live Briefing Directive Box -->
-                    <div class="pt-3 border-t border-slate-800">
-                        <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5 flex items-center gap-1.5">
+                    <!-- Briefing Directive Input -->
+                    <div class="bg-amber-950/30 border border-amber-700/50 rounded-xl p-3 space-y-2">
+                        <label class="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                             <i data-lucide="megaphone" class="w-3.5 h-3.5"></i>
-                            <span>Chỉ đạo giao ban (Lưu trực tiếp)</span>
+                            <span>Chỉ đạo giao ban trực tiếp</span>
                         </label>
-                        <div class="flex gap-2">
-                            <input type="text" id="br-directive-input" placeholder="VD: Rút VAC, chuẩn bị ghép da..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500">
-                            <button onclick="saveBriefingDirective()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl shrink-0 transition">
-                                Lưu
-                            </button>
-                        </div>
+                        <textarea id="br-directive-input" rows="2" placeholder="Nhập ý kiến chỉ đạo của khoa cho ca này..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"></textarea>
+                        <button onclick="saveBriefingDirective()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition">
+                            Lưu chỉ đạo vào hồ sơ
+                        </button>
                     </div>
                 </div>
 
-                <!-- Right Column: Flexible Time-Point Selector & Multi-Angle Viewer (8 cols) -->
-                <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col space-y-3">
-                    
-                    <!-- Top Controls: Time-Point A vs B Selectors + View Mode Toggle -->
-                    <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-slate-800/70 p-2.5 rounded-xl border border-slate-700/70">
-                        <!-- Time-point Dropdowns -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
-                            <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                                <span class="text-[11px] font-extrabold text-sky-400 shrink-0">Mốc A:</span>
-                                <select id="br-select-a" onchange="handleBriefingSessionChange()" class="bg-transparent text-xs font-semibold text-white w-full focus:outline-none cursor-pointer">
-                                    <!-- Populated by JS -->
-                                </select>
+                <!-- Right Column: Multi-Angle & Time-Point Image Comparison (8 cols) -->
+                <div class="lg:col-span-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col space-y-4">
+                    <!-- Comparison Controls Header -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <div class="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-800">
+                                <span class="font-bold text-sky-400">Mốc A:</span>
+                                <select id="br-select-a" onchange="handleBriefingSessionChange()" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"></select>
                             </div>
-                            <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-tealmed-700/70">
-                                <span class="text-[11px] font-extrabold text-tealmed-400 shrink-0">Mốc B:</span>
-                                <select id="br-select-b" onchange="handleBriefingSessionChange()" class="bg-transparent text-xs font-semibold text-white w-full focus:outline-none cursor-pointer">
-                                    <!-- Populated by JS -->
-                                </select>
+                            <span class="text-slate-500 font-bold">vs</span>
+                            <div class="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-800">
+                                <span class="font-bold text-tealmed-400">Mốc B:</span>
+                                <select id="br-select-b" onchange="handleBriefingSessionChange()" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"></select>
                             </div>
                         </div>
 
-                        <!-- Dual View Switcher -->
-                        <div class="flex bg-slate-950 p-1 rounded-lg text-xs shrink-0 self-start xl:self-auto">
+                        <!-- View Mode Toggle (Grid vs Before/After Slider) -->
+                        <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
                             <button id="br-mode-grid-btn" onclick="switchBriefingViewMode('grid')" class="px-2.5 py-1.5 rounded-md font-bold bg-medical-600 text-white transition flex items-center gap-1">
                                 <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
                                 <span>Lưới đa góc</span>
@@ -624,76 +622,57 @@
                         </div>
                     </div>
 
-                    <!-- VIEW MODE 1: MULTI-ANGLE SIDE-BY-SIDE GRID -->
-                    <div id="br-grid-view" class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-[320px] sm:min-h-[410px]">
-                        <!-- Left: All Angles of Mốc A -->
+                    <!-- VIEW 1: MULTI-ANGLE PARALLEL GRID -->
+                    <div id="br-grid-view" class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="bg-slate-950 rounded-xl border border-slate-800 flex flex-col overflow-hidden">
-                            <div class="px-3 py-2 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between text-xs">
-                                <span id="br-grid-label-a" class="font-bold text-sky-300 truncate">Mốc A</span>
-                                <span id="br-grid-count-a" class="text-[11px] text-slate-400 shrink-0 ml-2">2 góc chụp</span>
+                            <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs">
+                                <span id="br-grid-label-a" class="font-bold text-sky-400">Mốc A</span>
+                                <span id="br-grid-count-a" class="text-slate-400">1 góc</span>
                             </div>
-                            <div id="br-grid-photos-a" class="p-2.5 flex-1 grid gap-2 overflow-y-auto max-h-[380px]">
-                                <!-- Populated by JS -->
-                            </div>
+                            <div id="br-grid-photos-a"></div>
                         </div>
 
-                        <!-- Right: All Angles of Mốc B -->
-                        <div class="bg-slate-950 rounded-xl border border-tealmed-800/60 flex flex-col overflow-hidden">
-                            <div class="px-3 py-2 bg-tealmed-950/90 border-b border-tealmed-900 flex items-center justify-between text-xs">
-                                <span id="br-grid-label-b" class="font-bold text-tealmed-300 truncate">Mốc B</span>
-                                <span id="br-grid-count-b" class="text-[11px] text-tealmed-400 shrink-0 ml-2">2 góc chụp</span>
+                        <div class="bg-slate-950 rounded-xl border border-tealmed-900/60 flex flex-col overflow-hidden">
+                            <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs">
+                                <span id="br-grid-label-b" class="font-bold text-tealmed-400">Mốc B</span>
+                                <span id="br-grid-count-b" class="text-slate-400">1 góc</span>
                             </div>
-                            <div id="br-grid-photos-b" class="p-2.5 flex-1 grid gap-2 overflow-y-auto max-h-[380px]">
-                                <!-- Populated by JS -->
-                            </div>
+                            <div id="br-grid-photos-b"></div>
                         </div>
                     </div>
 
-                    <!-- VIEW MODE 2: INTERACTIVE BEFORE/AFTER SLIDER WITH ANGLE SWITCHER -->
-                    <div id="br-slider-view" class="hidden flex-1 flex flex-col space-y-2.5 min-h-[320px] sm:min-h-[410px]">
-                        <div id="ba-slider-box" class="ba-container flex-1 rounded-xl border border-slate-700 bg-black min-h-[290px] sm:min-h-[360px]">
-                            <!-- Base Image (Mốc B - Right) -->
-                            <img id="ba-img-b" class="w-full h-full object-contain absolute inset-0" alt="Mốc B">
-                            <!-- Clipped Overlay Image (Mốc A - Left) -->
+                    <!-- VIEW 2: INTERACTIVE BEFORE/AFTER SLIDER -->
+                    <div id="br-slider-view" class="hidden flex-1 flex flex-col space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs text-slate-400">Kéo thanh trượt giữa ảnh để đối chiếu trực tiếp:</span>
+                            <div id="br-angle-tabs" class="flex items-center gap-1"></div>
+                        </div>
+                        <div id="ba-slider-box" class="ba-container flex-1 min-h-[300px] sm:min-h-[380px] rounded-xl bg-black border border-slate-800">
+                            <img id="ba-img-b" src="" alt="Mốc B" class="w-full h-full object-contain block">
                             <div id="ba-before-clip" class="ba-before-clip" style="width: 50%;">
-                                <img id="ba-img-a" class="w-full h-full object-contain max-w-none" alt="Mốc A">
+                                <img id="ba-img-a" src="" alt="Mốc A" class="h-full object-contain max-w-none block">
                             </div>
-                            <!-- Draggable Handle -->
                             <div id="ba-handle" class="ba-handle" style="left: 50%;">
                                 <div class="ba-handle-circle">
-                                    <i data-lucide="chevrons-left-right" class="w-4 h-4"></i>
+                                    <i data-lucide="chevrons-left-right" class="w-5 h-5"></i>
                                 </div>
                             </div>
-                            <!-- Corner Badges -->
-                            <span id="ba-badge-a" class="absolute top-3 left-3 z-30 bg-slate-900/85 text-sky-300 border border-sky-500/30 text-xs font-bold px-2.5 py-1 rounded-lg pointer-events-none">Mốc A</span>
-                            <span id="ba-badge-b" class="absolute top-3 right-3 z-30 bg-tealmed-950/90 text-tealmed-300 border border-tealmed-500/30 text-xs font-bold px-2.5 py-1 rounded-lg pointer-events-none">Mốc B</span>
-                        </div>
-
-                        <!-- Multi-Angle Switcher Tabs (Góc 1, Góc 2, Góc 3...) -->
-                        <div class="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-xl border border-slate-700/70">
-                            <span class="text-xs font-semibold text-slate-400">Chọn cặp góc chụp cùng ngày:</span>
-                            <div id="br-angle-tabs" class="flex items-center gap-1.5 flex-wrap">
-                                <!-- Populated by JS: Góc 1, Góc 2, Góc 3 -->
-                            </div>
+                            <span id="ba-badge-a" class="absolute top-3 left-3 z-30 px-2.5 py-1 rounded-lg bg-slate-900/85 text-sky-300 text-xs font-bold border border-white/10">Mốc A</span>
+                            <span id="ba-badge-b" class="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-lg bg-tealmed-950/90 text-tealmed-300 text-xs font-bold border border-tealmed-500/30">Mốc B</span>
                         </div>
                     </div>
-
                 </div>
             </div>
         </div>
 
-        <!-- Bottom Slide Controls -->
-        <div class="px-4 sm:px-6 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between">
+        <!-- Bottom Navigation Footer -->
+        <div class="px-4 sm:px-6 py-3 bg-slate-900 border-t border-slate-800 flex items-center justify-between">
             <button onclick="prevBriefingSlide()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
                 <span>Ca trước</span>
             </button>
-
-            <div id="br-slide-dots" class="flex items-center gap-1.5 overflow-x-auto max-w-[50%] py-1">
-                <!-- Populated by JS -->
-            </div>
-
-            <button onclick="nextBriefingSlide()" class="px-4 py-2 rounded-xl bg-medical-600 hover:bg-medical-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
+            <div id="br-slide-dots" class="flex items-center gap-1.5 overflow-x-auto px-2"></div>
+            <button onclick="nextBriefingSlide()" class="px-4 py-2 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
                 <span>Ca tiếp theo</span>
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
@@ -701,14 +680,14 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL 5: CÀI ĐẶT HIỂN THỊ & ĐỒNG BỘ GOOGLE DRIVE KHOA                 -->
+    <!-- MODAL 5: CÀI ĐẶT HIỂN THỊ & KẾT NỐI GOOGLE DRIVE KHOA                 -->
     <!-- ===================================================================== -->
     <div id="cloud-settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
         <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                 <div class="flex items-center gap-2">
                     <i data-lucide="settings" class="w-5 h-5 text-medical-600"></i>
-                    <h3 class="font-bold text-slate-900 text-base">Cài đặt Giao diện & Dữ liệu</h3>
+                    <h3 class="font-bold text-slate-900 text-base">Cài đặt hệ thống</h3>
                 </div>
                 <button onclick="closeModal('cloud-settings-modal')" class="p-2 rounded-full hover:bg-slate-200/70 text-slate-500">
                     <i data-lucide="x" class="w-5 h-5"></i>
@@ -716,63 +695,54 @@
             </div>
 
             <div class="p-5 overflow-y-auto space-y-5">
-                <!-- 1. Display Layout Mode -->
-                <div>
-                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">1. Bố cục hiển thị thiết bị</label>
+                <!-- Device Display Mode -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">1. Chế độ giao diện thiết bị</label>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" id="disp-btn-auto" onclick="setDisplayMode('auto')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center">
-                            Tự động
-                        </button>
-                        <button type="button" id="disp-btn-mobile" onclick="setDisplayMode('mobile')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">
-                            Điện thoại (1 cột)
-                        </button>
-                        <button type="button" id="disp-btn-desktop" onclick="setDisplayMode('desktop')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">
-                            Máy tính (3 cột)
-                        </button>
+                        <button type="button" id="disp-btn-auto" onclick="setDisplayMode('auto')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center">Tự động</button>
+                        <button type="button" id="disp-btn-mobile" onclick="setDisplayMode('mobile')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">Điện thoại (1 cột)</button>
+                        <button type="button" id="disp-btn-desktop" onclick="setDisplayMode('desktop')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">Máy tính (3 cột)</button>
                     </div>
                 </div>
 
-                <!-- 2. Image Compression Preset -->
-                <div>
-                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">2. Mức nén ảnh mặc định (&lt; 1MB)</label>
-                    <div class="grid grid-cols-2 gap-2.5">
+                <!-- Image Compression Quality -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">2. Chất lượng nén ảnh tự động (&lt;1MB)</label>
+                    <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="comp-btn-standard" onclick="setCompressionPreset('standard')" class="comp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-tealmed-600 bg-tealmed-50 text-tealmed-900 transition text-left">
-                            <span class="block font-extrabold">Tiêu chuẩn (~400KB)</span>
-                            <span class="text-[11px] opacity-80 font-normal">Tải cực nhanh trên 4G/Wi-Fi</span>
+                            <span class="block">Tiêu chuẩn (~400KB)</span>
+                            <span class="text-[11px] font-normal opacity-80">Tải cực nhanh khi đi buồng</span>
                         </button>
                         <button type="button" id="comp-btn-high" onclick="setCompressionPreset('high')" class="comp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
-                            <span class="block font-extrabold">Độ nét cao (~750KB)</span>
-                            <span class="text-[11px] opacity-80 font-normal">Soi chi tiết mô hạt, viền sẹo</span>
+                            <span class="block">Độ nét cao (~750KB)</span>
+                            <span class="text-[11px] font-normal opacity-80">Soi rõ chi tiết mô hạt</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- 3. Google Drive Connection -->
-                <div class="pt-3 border-t border-slate-100 space-y-2">
+                <!-- Google Drive Sync URL -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
                     <div class="flex items-center justify-between">
                         <label class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">3. Đồng bộ Google Drive Khoa</label>
-                        <span id="cloud-connection-status" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Lưu cục bộ</span>
+                        <span id="cloud-status-text" class="text-[11px] font-bold text-amber-600">Đang lưu cục bộ</span>
                     </div>
                     <input type="url" id="apps-script-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-medical-500 focus:outline-none">
-                    <div class="flex items-center gap-2 pt-1">
+                    <div class="flex items-center gap-2">
                         <button type="button" onclick="saveCloudUrl()" class="flex-1 bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs py-2.5 rounded-xl transition">
-                            Lưu cấu hình
+                            Lưu liên kết Drive
                         </button>
-                        <button type="button" onclick="manualCloudSync()" class="px-3.5 py-2.5 rounded-xl bg-tealmed-50 hover:bg-tealmed-100 text-tealmed-800 border border-tealmed-200 font-bold text-xs transition flex items-center gap-1.5">
+                        <button type="button" onclick="manualCloudSync()" class="px-3.5 py-2.5 rounded-xl bg-tealmed-50 hover:bg-tealmed-100 text-tealmed-800 border border-tealmed-200 font-bold text-xs flex items-center gap-1.5 transition">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Đồng bộ ngay</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- 4. Clear Local Browser Cache -->
+                <!-- Clear Local Cache -->
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <div>
-                        <span class="text-xs font-bold text-slate-700 block">Dọn dẹp bộ nhớ tạm trình duyệt</span>
-                        <span class="text-[11px] text-slate-400">Xóa dữ liệu lưu tạm trên thiết bị này</span>
-                    </div>
-                    <button type="button" onclick="openModal('reset-modal')" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
-                        Làm sạch dữ liệu
+                    <span class="text-xs text-slate-500">Xóa dữ liệu bộ nhớ tạm trên trình duyệt này</span>
+                    <button type="button" onclick="openModal('reset-modal')" class="text-xs font-bold text-rose-600 hover:underline">
+                        Làm sạch bộ nhớ tạm
                     </button>
                 </div>
             </div>
@@ -780,22 +750,43 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL 6: XÁC NHẬN LÀM SẠCH DỮ LIỆU TẠM                                -->
+    <!-- MODAL 6: XÁC NHẬN LÀM SẠCH BỘ NHỚ TẠM                                 -->
     <!-- ===================================================================== -->
-    <div id="reset-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div id="reset-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
+            <h3 class="font-bold text-slate-900 text-base">Xác nhận làm sạch bộ nhớ tạm?</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Thao tác này chỉ xóa dữ liệu lưu tạm trên trình duyệt hiện tại (không ảnh hưởng đến dữ liệu đã lưu trên Google Drive Khoa).</p>
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" onclick="closeModal('reset-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Hủy</button>
+                <button type="button" onclick="confirmClearLocalData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa tạm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 7: XÁC NHẬN XÓA BỆNH NHÂN TEST (MẬT KHẨU KHOA: thtm@2025)       -->
+    <!-- ===================================================================== -->
+    <div id="delete-patient-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
             <div class="flex items-center gap-3 text-rose-600">
                 <div class="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
-                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                    <i data-lucide="shield-alert" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h3 class="font-bold text-slate-900 text-sm">Xác nhận xóa bộ nhớ tạm?</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Dữ liệu cục bộ trên máy này sẽ được làm trống.</p>
+                    <h3 class="font-bold text-slate-900 text-sm">Xóa vĩnh viễn hồ sơ bệnh nhân</h3>
+                    <p id="del-pt-target-name" class="text-xs text-slate-500 mt-0.5 truncate">Nhập mật khẩu khoa để xác nhận</p>
                 </div>
             </div>
-            <div class="flex items-center justify-end gap-2 pt-2">
-                <button type="button" onclick="closeModal('reset-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Hủy</button>
-                <button type="button" onclick="confirmClearLocalData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa</button>
+
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">Mật khẩu xác nhận của khoa *</label>
+                <input type="password" id="del-pt-password-input" onkeydown="if(event.key==='Enter') confirmDeletePatientWithPassword()" placeholder="Nhập mật khẩu khoa..." class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                <p id="del-pt-error-msg" class="hidden text-xs font-semibold text-rose-600">Mật khẩu không chính xác!</p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onclick="closeModal('delete-patient-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Hủy</button>
+                <button type="button" onclick="confirmDeletePatientWithPassword()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa</button>
             </div>
         </div>
     </div>
@@ -915,6 +906,8 @@
             tempMethods: [],
             // Detail modal current patient
             detailPatientId: null,
+            // New patient temp files
+            newPatientFiles: [],
             // Briefing slide state
             briefingList: [],
             brSlideIdx: 0,
@@ -1454,13 +1447,17 @@
 
             if (state.tempPhotos.length < 4) {
                 html += `
-                    <button type="button" onclick="document.getElementById('upd-camera-input').click()" class="aspect-4/3 rounded-xl border-2 border-dashed border-medical-300 hover:border-medical-500 bg-medical-50/50 hover:bg-medical-50 flex flex-col items-center justify-center gap-1.5 text-medical-700 transition p-3">
-                        <div class="w-9 h-9 rounded-full bg-medical-100 flex items-center justify-center">
-                            <i data-lucide="camera" class="w-5 h-5"></i>
-                        </div>
-                        <span class="text-xs font-extrabold">${state.tempPhotos.length === 0 ? 'Chụp / Chọn ảnh' : '+ Thêm góc chụp'}</span>
-                        <span class="text-[10px] text-slate-500">Tối đa 4 góc / lần</span>
-                    </button>
+                    <div class="aspect-4/3 rounded-xl border-2 border-dashed border-medical-300 bg-medical-50/40 p-2.5 flex flex-col justify-center gap-2">
+                        <button type="button" onclick="document.getElementById('upd-camera-input').click()" class="flex-1 rounded-lg bg-medical-600 hover:bg-medical-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition px-2">
+                            <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
+                            <span>Chụp ảnh ngay</span>
+                        </button>
+                        <button type="button" onclick="document.getElementById('upd-gallery-input').click()" class="flex-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition px-2">
+                            <i data-lucide="image-plus" class="w-4 h-4 text-medical-600 shrink-0"></i>
+                            <span>Tải từ máy / Thư viện</span>
+                        </button>
+                        <span class="text-[10px] text-center text-slate-500">Đã chọn ${state.tempPhotos.length}/4 góc</span>
+                    </div>
                 `;
             }
             grid.innerHTML = html;
@@ -1525,16 +1522,28 @@
                 openPatientDetail(pt.id);
             }
 
-            syncToGoogleCloud(pt, newSession);
+            syncToGoogleCloud(pt, newSession, 'savePatient');
             showToast(`Đã lưu ${newSession.photos.length} ảnh vết thương cho ${pt.name}!`, 'success');
         }
 
         // 9. ADMIT NEW PATIENT
         function openNewPatientModal() {
             document.getElementById('new-patient-form').reset();
+            state.newPatientFiles = [];
+            document.getElementById('np-photos-status').textContent = 'Tự động nén <1MB/ảnh. Có thể chọn nhiều góc.';
             document.getElementById('np-doctor').value = state.currentDoctorId;
             document.getElementById('np-admit-date').value = getIsoOffset(0);
             openModal('new-patient-modal');
+            lucide.createIcons();
+        }
+
+        function handleNewPatientFilePreview(event) {
+            const added = Array.from(event.target.files || []);
+            if (added.length === 0) return;
+            state.newPatientFiles = [...state.newPatientFiles, ...added].slice(0, 4);
+            event.target.value = '';
+            document.getElementById('np-photos-status').innerHTML =
+                `<strong class="text-tealmed-700">Đã chọn ${state.newPatientFiles.length} ảnh</strong> (Tối đa 4 góc).`;
         }
 
         async function handleAdmitPatient(event) {
@@ -1551,8 +1560,7 @@
             const parts = admitIso.split('-');
             const admitDateStr = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : TODAY_STR;
 
-            const fileInput = document.getElementById('np-photos');
-            const files = Array.from(fileInput.files || []).slice(0, 4);
+            const files = state.newPatientFiles.slice(0, 4);
             let initialPhotos = [];
 
             if (files.length > 0) {
@@ -1598,7 +1606,7 @@
             saveLocalData();
             closeModal('new-patient-modal');
             renderAll();
-            syncToGoogleCloud(newPatient, newPatient.sessions[0]);
+            syncToGoogleCloud(newPatient, newPatient.sessions[0], 'savePatient');
             showToast(`Đã tiếp nhận bệnh nhân ${name} (${bed})!`, 'success');
         }
 
@@ -1712,7 +1720,7 @@
             saveLocalData();
             renderAll();
             openPatientDetail(pt.id);
-            syncToGoogleCloud(pt, null);
+            syncToGoogleCloud(pt, null, 'savePatient');
             showToast(`Đã chuyển bệnh nhân ${pt.name} sang ${getDoctorName(newDocId)}`, 'success');
         }
 
@@ -1723,7 +1731,7 @@
             saveLocalData();
             renderAll();
             openPatientDetail(pt.id);
-            syncToGoogleCloud(pt, null);
+            syncToGoogleCloud(pt, null, 'savePatient');
             showToast('Đã xóa đợt cập nhật ảnh.', 'info');
         }
 
@@ -1742,7 +1750,37 @@
             saveLocalData();
             renderAll();
             openPatientDetail(pt.id);
-            syncToGoogleCloud(pt, null);
+            syncToGoogleCloud(pt, null, 'savePatient');
+        }
+
+        // PASSWORD-PROTECTED DELETE PATIENT (Password: thtm@2025)
+        function openDeletePatientModal() {
+            const pt = state.patients.find(p => p.id === state.detailPatientId);
+            if (!pt) return;
+            document.getElementById('del-pt-target-name').textContent = `Hồ sơ: ${pt.name} (${pt.hsba})`;
+            document.getElementById('del-pt-password-input').value = '';
+            document.getElementById('del-pt-error-msg').classList.add('hidden');
+            openModal('delete-patient-modal');
+            setTimeout(() => document.getElementById('del-pt-password-input').focus(), 100);
+        }
+
+        function confirmDeletePatientWithPassword() {
+            const pwd = document.getElementById('del-pt-password-input').value.trim();
+            if (pwd !== 'thtm@2025') {
+                document.getElementById('del-pt-error-msg').classList.remove('hidden');
+                return;
+            }
+            const ptIdx = state.patients.findIndex(p => p.id === state.detailPatientId);
+            if (ptIdx === -1) return;
+
+            const deletedPt = state.patients[ptIdx];
+            state.patients.splice(ptIdx, 1);
+            saveLocalData();
+            closeModal('delete-patient-modal');
+            closeModal('detail-modal');
+            renderAll();
+            syncToGoogleCloud(deletedPt, null, 'deletePatient');
+            showToast(`Đã xóa hồ sơ ${deletedPt.name} khỏi hệ thống.`, 'success');
         }
 
         // 11. DEPARTMENT BRIEFING MODE (MULTI-ANGLE & TIME-POINT COMPARISON)
@@ -1930,7 +1968,7 @@
             if (!pt) return;
             pt.briefingDirective = document.getElementById('br-directive-input').value.trim();
             saveLocalData();
-            syncToGoogleCloud(pt, null);
+            syncToGoogleCloud(pt, null, 'savePatient');
             showToast(`Đã lưu chỉ đạo giao ban cho ${pt.name}!`, 'success');
         }
 
@@ -2107,40 +2145,40 @@
                 showToast('Vui lòng nhập đường link Google Drive Khoa trước khi đồng bộ.', 'warning');
                 return;
             }
-            showToast('Đang đồng bộ dữ liệu với Google Drive Khoa...', 'info');
+            showToast('Đang đồng bộ và hợp nhất dữ liệu với Google Drive Khoa...', 'info');
             await syncFromGoogleCloud();
             if (state.patients.length > 0) {
-                syncToGoogleCloud(state.patients[0], null);
+                syncToGoogleCloud(state.patients[0], null, 'savePatient');
             }
-            showToast('Đồng bộ hoàn tất!', 'success');
+            showToast('Đồng bộ hoàn tất! Toàn bộ dữ liệu cũ và mới đã được bảo toàn.', 'success');
         }
 
         function updateCloudStatusBadge() {
             const dot = document.getElementById('cloud-dot');
-            const statusText = document.getElementById('cloud-connection-status');
+            const statusText = document.getElementById('cloud-status-text');
             if (state.appsScriptUrl) {
-                dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-tealmed-500 border-2 border-white';
+                if (dot) dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-tealmed-500 border-2 border-white';
                 if (statusText) {
-                    statusText.textContent = 'Đã kết nối Google Drive ✓';
-                    statusText.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-tealmed-100 text-tealmed-800';
+                    statusText.textContent = 'Đã kết nối Google Drive';
+                    statusText.className = 'text-[11px] font-bold text-tealmed-700';
                 }
             } else {
-                dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-white';
+                if (dot) dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-white';
                 if (statusText) {
-                    statusText.textContent = 'Lưu cục bộ';
-                    statusText.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                    statusText.textContent = 'Đang lưu cục bộ';
+                    statusText.className = 'text-[11px] font-bold text-amber-600';
                 }
             }
         }
 
-        function syncToGoogleCloud(patient, session) {
+        function syncToGoogleCloud(patient, session, actionType = 'savePatient') {
             if (!state.appsScriptUrl) return;
             fetch(state.appsScriptUrl, {
                 method: 'POST',
                 mode: 'no-cors',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    action: 'savePatient',
+                    action: actionType,
                     patient: patient,
                     session: session,
                     allPatients: state.patients
@@ -2148,13 +2186,39 @@
             }).catch(err => console.warn('Background sync queued:', err));
         }
 
+        // NON-DESTRUCTIVE MERGE: Preserves existing local & cloud patients and sessions
+        function mergePatientLists(localList, cloudList) {
+            const map = new Map();
+            localList.forEach(p => map.set(p.id, JSON.parse(JSON.stringify(p))));
+
+            cloudList.forEach(cp => {
+                if (!map.has(cp.id)) {
+                    map.set(cp.id, cp);
+                } else {
+                    const lp = map.get(cp.id);
+                    const sesMap = new Map();
+                    (lp.sessions || []).forEach(s => sesMap.set(s.id, s));
+                    (cp.sessions || []).forEach(s => {
+                        if (!sesMap.has(s.id)) sesMap.set(s.id, s);
+                    });
+                    const mergedSessions = Array.from(sesMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                    map.set(cp.id, {
+                        ...cp,
+                        ...lp,
+                        sessions: mergedSessions
+                    });
+                }
+            });
+            return Array.from(map.values());
+        }
+
         async function syncFromGoogleCloud() {
             if (!state.appsScriptUrl) return;
             try {
                 const res = await fetch(state.appsScriptUrl);
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    state.patients = data;
+                const cloudData = await res.json();
+                if (Array.isArray(cloudData)) {
+                    state.patients = mergePatientLists(state.patients, cloudData);
                     saveLocalData();
                     renderAll();
                 }
