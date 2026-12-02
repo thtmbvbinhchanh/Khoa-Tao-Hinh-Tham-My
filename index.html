@@ -963,6 +963,164 @@
     <!-- ===================================================================== -->
     <script>
         // =====================================================================
+        // 1. CẤU HÌNH MẶC ĐỊNH CỦA KHOA (Dán link Google Apps Script tại đây)
+        // =====================================================================
+        const DEFAULT_APPS_SCRIPT_URL = "";
+
+        const DOCTORS = [
+            { id: 'doc_loc', name: 'BS Lộc', isAdmin: true },
+            { id: 'doc_ngoc', name: 'BS Ngọc', isAdmin: false },
+            { id: 'doc_giang', name: 'BS Giang', isAdmin: false },
+            { id: 'doc_nhan', name: 'BS Nhân', isAdmin: false },
+            { id: 'doc_thuan', name: 'BS Thuận', isAdmin: false },
+            { id: 'doc_kim', name: 'BS Kim', isAdmin: false }
+        ];
+
+        const TODAY_STR = (() => {
+            const d = new Date();
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            return `${dd}/${mm}/${d.getFullYear()}`;
+        })();
+
+        function getIsoOffset(daysOffset = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() + daysOffset);
+            return d.toISOString().split('T')[0];
+        }
+
+        function getDoctorName(docId) {
+            const found = DOCTORS.find(d => d.id === docId);
+            return found ? found.name : 'BS Khoa';
+        }
+
+        function isCurrentUserAdmin() {
+            const found = DOCTORS.find(d => d.id === state.currentDoctorId);
+            return Boolean(found && found.isAdmin);
+        }
+
+        // =====================================================================
+        // 2. APPLICATION STATE
+        // =====================================================================
+        const state = {
+            currentDoctorId: 'doc_loc',
+            activeTab: 'all',
+            filterDoctorId: null,
+            filterOverdueOnly: false,
+            displayMode: 'auto',
+            compressionPreset: 'standard',
+            appsScriptUrl: '',
+            patients: [],
+            detailPatientId: null,
+
+            // Update modal temp state
+            tempPhotos: [],
+            tempMilestone: 'Ngày thường',
+            tempStatuses: [],
+            tempMethods: [],
+
+            // New patient temp photos
+            newPatientFiles: [],
+
+            // Briefing slide state
+            briefingList: [],
+            brSlideIdx: 0,
+            brSessionIdxA: 0,
+            brSessionIdxB: 0,
+            brViewMode: 'grid',
+            brAngleIdx: 0,
+
+            // Lightbox & surgical draw state
+            lbTool: 'laser',
+            lbColor: '#ef4444',
+            lbZoom: 1,
+            lbIsDrawing: false,
+            lbStrokes: [],
+
+            // Privacy redaction state
+            prPhotoIdx: -1,
+            prMode: 'blur',
+            prBrushSize: 48,
+            prIsDrawing: false,
+            prSourceImg: null,
+            prMosaicCanvas: null
+        };
+
+        // =====================================================================
+        // 3. INDEXEDDB STORAGE (Dung lượng lớn cho điện thoại, không giới hạn 5MB)
+        // =====================================================================
+        const IDB_NAME = 'WoundCareKhoaTaoHinhDB';
+        const IDB_STORE = 'patients_store';
+
+        function openWoundCareIDB() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) {
+                    reject(new Error('IndexedDB không được hỗ trợ'));
+                    return;
+                }
+                const req = indexedDB.open(IDB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(IDB_STORE)) {
+                        db.createObjectStore(IDB_STORE);
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function createInitialEmptyData() {
+            return [];
+        }
+
+        function generateClinicalPhoto(seed, title, subText) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 640, 480);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(20, 20, 600, 440);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(title || 'Chưa có hình ảnh', 320, 230);
+            if (subText) {
+                ctx.font = '15px Inter, sans-serif';
+                ctx.fillStyle = '#64748b';
+                ctx.fillText(subText, 320, 265);
+            }
+            return canvas.toDataURL('image/jpeg', 0.7);
+        }
+
+        // =====================================================================
+        // 4. BOOTSTRAP ON LOAD (Tối ưu khởi chạy tức thì trên điện thoại)
+        // =====================================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                populateDoctorDropdowns();
+                await loadLocalData();
+                applyRoleDefaultView();
+                applyDisplayModeLayout();
+                renderAll();
+                initBeforeAfterDrag();
+                initLightboxAnnotationEvents();
+                initPrivacyRedactionEvents();
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+
+                // Tự động đồng bộ ngầm từ Google Drive Khoa sau khi giao diện đã hiện mượt
+                if (state.appsScriptUrl) {
+                    setTimeout(() => syncFromGoogleCloud(true), 300);
+                }
+            } catch (err) {
+                console.error('Lỗi khởi chạy:', err);
+            }
+        });
+
+        // =====================================================================
         // 7. IMAGE COMPRESSION (< 1MB) & MULTI-ANGLE CAPTURE (iOS/Android Safe)
         // =====================================================================
         function compressImageFile(file) {
@@ -1272,7 +1430,7 @@
             renderAdminDashboard();
             renderTabsAndBadges();
             renderPatientsGrid();
-            lucide.createIcons();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
         function updateCloudStatusBadge() {
@@ -1503,55 +1661,8 @@
         }
 
         // =====================================================================
-        // 7. IMAGE COMPRESSION (< 1MB) & MULTI-ANGLE CAPTURE
+        // 7B. CAPTURE MODAL & MULTI-ANGLE PHOTO HANDLERS
         // =====================================================================
-        function compressImageFile(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    const img = new Image();
-                    img.onload = function () {
-                        const isHigh = state.compressionPreset === 'high';
-                        const maxDim = isHigh ? 1600 : 1280;
-                        const quality = isHigh ? 0.85 : 0.78;
-
-                        let w = img.width;
-                        let h = img.height;
-                        if (w > maxDim || h > maxDim) {
-                            if (w > h) {
-                                h = Math.round((h * maxDim) / w);
-                                w = maxDim;
-                            } else {
-                                w = Math.round((w * maxDim) / h);
-                                h = maxDim;
-                            }
-                        }
-
-                        const canvas = document.createElement('canvas');
-                        canvas.width = w;
-                        canvas.height = h;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, w, h);
-
-                        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-                        // Ensure strictly under 1MB (~1,000,000 bytes base64)
-                        if (dataUrl.length > 1300000) {
-                            dataUrl = canvas.toDataURL('image/jpeg', 0.65);
-                        }
-                        const approxKB = Math.round((dataUrl.length * 0.75) / 1024);
-                        resolve({
-                            dataUrl,
-                            sizeText: `${approxKB} KB`
-                        });
-                    };
-                    img.onerror = reject;
-                    img.src = e.target.result;
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-
         function openUpdateModal(patientId) {
             const patient = state.patients.find(p => p.id === patientId);
             if (!patient) return;
@@ -1592,8 +1703,9 @@
             });
 
             renderTempPhotosGrid();
+            updateSubmitButtonLabel();
             openModal('update-modal');
-            lucide.createIcons();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
         function renderTempPhotosGrid() {
@@ -1620,11 +1732,11 @@
             if (state.tempPhotos.length < 4) {
                 html += `
                     <div class="rounded-xl border-2 border-dashed border-medical-300 bg-medical-50/50 p-3 flex flex-col items-center justify-center gap-2 aspect-4/3">
-                        <button type="button" onclick="document.getElementById('upd-camera-input').click()" class="w-full py-2 px-2.5 rounded-lg bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition">
+                        <button type="button" onclick="document.getElementById('upd-camera-input').click()" class="w-full py-2.5 px-2.5 rounded-lg bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition">
                             <i data-lucide="camera" class="w-4 h-4"></i>
                             <span>Chụp ảnh ngay</span>
                         </button>
-                        <button type="button" onclick="document.getElementById('upd-gallery-input').click()" class="w-full py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition">
+                        <button type="button" onclick="document.getElementById('upd-gallery-input').click()" class="w-full py-2 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition">
                             <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
                             <span>Tải ảnh từ máy</span>
                         </button>
@@ -1633,34 +1745,7 @@
             }
 
             grid.innerHTML = html;
-            lucide.createIcons();
-        }
-
-        async function handleMultiPhotoSelect(event) {
-            const files = Array.from(event.target.files || []);
-            if (!files.length) return;
-
-            const remaining = 4 - state.tempPhotos.length;
-            const toProcess = files.slice(0, remaining);
-
-            for (const file of toProcess) {
-                try {
-                    const compressed = await compressImageFile(file);
-                    state.tempPhotos.push({
-                        label: `Góc ${state.tempPhotos.length + 1}`,
-                        sizeText: compressed.sizeText,
-                        dataUrl: compressed.dataUrl
-                    });
-                } catch (err) {
-                    console.error(err);
-                }
-            }
-
-            event.target.value = '';
-            renderTempPhotosGrid();
-            updateSubmitButtonLabel();
-            openModal('update-modal');
-            lucide.createIcons();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
         function updateSubmitButtonLabel() {
@@ -1677,6 +1762,7 @@
                 btn.classList.remove('bg-tealmed-600', 'hover:bg-tealmed-700');
             }
         }
+
         async function handleMultiPhotoSelect(event) {
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
