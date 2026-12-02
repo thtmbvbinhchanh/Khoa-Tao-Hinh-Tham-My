@@ -154,7 +154,8 @@
                 </div>
 
                 <!-- Settings Button -->
-                <button onclick="openCloudSettingsModal()" class="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition" title="Cài đặt hiển thị & Google Drive">
+                <button onclick="openCloudSettingsModal()" class="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition flex items-center gap-1.5" title="Cài đặt hiển thị & Google Drive">
+                    <span id="live-sync-pill" class="hidden sm:inline-block text-[10px] font-bold text-tealmed-700">Đã sao lưu</span>
                     <i data-lucide="settings" class="w-4 h-4 sm:w-5 sm:h-5"></i>
                     <span id="cloud-dot" class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-white"></span>
                 </button>
@@ -820,6 +821,17 @@
                     </div>
                 </div>
 
+                <!-- 2B. Auto Save Photo to Phone -->
+                <div class="bg-medical-50/70 border border-medical-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                    <div>
+                        <span class="block text-xs font-extrabold text-slate-800">Tự động lưu ảnh chụp về điện thoại</span>
+                        <span class="text-[11px] text-slate-600">Tự động tải bản sao ảnh vừa chụp vào máy của người chụp</span>
+                    </div>
+                    <button type="button" id="auto-save-phone-btn" onclick="toggleAutoSavePhoneSetting()" class="px-3 py-1.5 rounded-xl bg-tealmed-600 text-white text-xs font-extrabold shrink-0 transition">
+                        ĐANG BẬT
+                    </button>
+                </div>
+
                 <!-- 3. Google Drive Cloud Link -->
                 <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
                     <div class="flex items-center justify-between">
@@ -1012,6 +1024,7 @@
             filterOverdueOnly: false,
             displayMode: 'auto',
             compressionPreset: 'standard',
+            autoSaveToDevice: true,
             appsScriptUrl: '',
             patients: [],
             detailPatientId: null,
@@ -1119,6 +1132,19 @@
                 if (state.appsScriptUrl) {
                     setTimeout(() => syncFromGoogleCloud(true), 300);
                 }
+
+                // Tự động đồng bộ nền định kỳ mỗi 30 giây & khi quay lại ứng dụng (không cần reset trang)
+                setInterval(() => {
+                    if (state.appsScriptUrl && !document.hidden) {
+                        syncFromGoogleCloud(true);
+                    }
+                }, 30000);
+
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden && state.appsScriptUrl) {
+                        syncFromGoogleCloud(true);
+                    }
+                });
             } catch (err) {
                 console.error('Lỗi khởi chạy:', err);
             }
@@ -1316,13 +1342,26 @@
 
                 const savedComp = localStorage.getItem('woundcare_comp_preset');
                 if (savedComp) state.compressionPreset = savedComp;
+
+                const savedAutoPhone = localStorage.getItem('woundcare_auto_save_device');
+                if (savedAutoPhone !== null) state.autoSaveToDevice = savedAutoPhone === 'true';
             } catch (err) {
                 console.error(err);
                 state.patients = [];
             }
         }
 
+        function setLiveSyncIndicator(statusText, isBusy = false) {
+            const pill = document.getElementById('live-sync-pill');
+            if (!pill) return;
+            pill.textContent = statusText;
+            pill.className = isBusy
+                ? 'hidden sm:inline-block text-[10px] font-bold text-amber-600 animate-pulse'
+                : 'hidden sm:inline-block text-[10px] font-bold text-tealmed-700';
+        }
+
         async function saveLocalData() {
+            setLiveSyncIndicator('Đang sao lưu...', true);
             const savedToIDB = await writePatientsToIDB(state.patients);
             if (!savedToIDB) {
                 try {
@@ -1331,10 +1370,12 @@
                     console.warn('Storage quota reached:', e);
                 }
             }
+            setTimeout(() => setLiveSyncIndicator('Đã sao lưu tự động', false), 400);
         }
 
         function syncToGoogleCloud(patient, session, actionType = 'savePatient') {
             if (!state.appsScriptUrl) return;
+            setLiveSyncIndicator('Đang đồng bộ Drive...', true);
             fetch(state.appsScriptUrl, {
                 method: 'POST',
                 mode: 'no-cors',
@@ -1345,7 +1386,28 @@
                     session: session,
                     allPatients: state.patients
                 })
-            }).catch(err => console.warn('Background sync queued:', err));
+            })
+            .then(() => {
+                setLiveSyncIndicator('Đã sao lưu Drive', false);
+            })
+            .catch(err => {
+                console.warn('Background sync queued:', err);
+                setLiveSyncIndicator('Đã lưu trên máy', false);
+            });
+        }
+
+        function savePhotoToDevice(dataUrl, fileName) {
+            if (!state.autoSaveToDevice || !dataUrl) return;
+            try {
+                const link = document.createElement('a');
+                link.href = dataUrl;
+                link.download = fileName || `VếtThương_${Date.now()}.jpg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } catch (e) {
+                console.warn('Auto download to device skipped:', e);
+            }
         }
 
         // NON-DESTRUCTIVE MERGE: Preserves existing local & cloud patients and sessions
@@ -1468,47 +1530,70 @@
             updateSettingsButtonsUI();
         }
 
-        function updateSettingsButtonsUI() {
-            ['auto', 'mobile', 'desktop'].forEach(m => {
-                const btn = document.getElementById(`disp-btn-${m}`);
-                if (!btn) return;
-                if (state.displayMode === m) {
-                    btn.className = 'disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center';
-                } else {
-                    btn.className = 'disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center';
-                }
-            });
-            ['standard', 'high'].forEach(p => {
-                const btn = document.getElementById(`comp-btn-${p}`);
-                if (!btn) return;
-                if (state.compressionPreset === p) {
-                    btn.className = 'comp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-tealmed-600 bg-tealmed-50 text-tealmed-900 transition text-left';
-                } else {
-                    btn.className = 'comp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left';
-                }
-            });
+        function toggleAutoSavePhoneSetting() {
+            state.autoSaveToDevice = !state.autoSaveToDevice;
+            localStorage.setItem('woundcare_auto_save_device', String(state.autoSaveToDevice));
+            updateSettingsButtonsUI();
+            showToast(
+                state.autoSaveToDevice
+                    ? 'Đã bật tự động lưu ảnh chụp về điện thoại.'
+                    : 'Đã tắt tự động lưu ảnh chụp về điện thoại.',
+                'info'
+            );
         }
 
-        function isPatientOverdue(patient) {
-            if (patient.status === 'discharged') return false;
-            if (!patient.sessions || patient.sessions.length === 0) return true;
-            const last = patient.sessions[patient.sessions.length - 1];
-            const diffHours = (Date.now() - (last.timestamp || Date.now())) / (1000 * 60 * 60);
-            return diffHours > 48;
+        function updateSettingsButtonsUI() {
+            document.querySelectorAll('.disp-btn').forEach(btn => {
+                btn.className = 'disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center';
+            });
+            const activeDisp = document.getElementById(`disp-btn-${state.displayMode}`);
+            if (activeDisp) {
+                activeDisp.className = 'disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center';
+            }
+
+            document.querySelectorAll('.comp-btn').forEach(btn => {
+                btn.className = 'comp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left';
+            });
+            const activeComp = document.getElementById(`comp-btn-${state.compressionPreset}`);
+            if (activeComp) {
+                activeComp.className = 'comp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-tealmed-600 bg-tealmed-50 text-tealmed-900 transition text-left';
+            }
+
+            const autoSaveBtn = document.getElementById('auto-save-phone-btn');
+            if (autoSaveBtn) {
+                if (state.autoSaveToDevice) {
+                    autoSaveBtn.textContent = 'ĐANG BẬT';
+                    autoSaveBtn.className = 'px-3 py-1.5 rounded-xl bg-tealmed-600 text-white text-xs font-extrabold shrink-0 transition';
+                } else {
+                    autoSaveBtn.textContent = 'ĐANG TẮT';
+                    autoSaveBtn.className = 'px-3 py-1.5 rounded-xl bg-slate-300 text-slate-700 text-xs font-extrabold shrink-0 transition';
+                }
+            }
         }
 
         function renderAll() {
-            updateCloudStatusBadge();
             renderAdminDashboard();
             renderTabsAndBadges();
             renderPatientsGrid();
+            updateCloudStatusBadge();
             if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function isPatientOverdue(patient) {
+            if (!patient || patient.status === 'discharged') return false;
+            const sessions = patient.sessions || [];
+            if (sessions.length === 0) return true;
+            const last = sessions[sessions.length - 1];
+            const lastTs = last.timestamp || 0;
+            if (!lastTs) return false;
+            const diffHours = (Date.now() - lastTs) / (1000 * 60 * 60);
+            return diffHours > 48;
         }
 
         function updateCloudStatusBadge() {
             const dot = document.getElementById('cloud-dot');
             const statusText = document.getElementById('cloud-status-text');
-            if (state.appsScriptUrl) {
+            if (state.appsScriptUrl && state.appsScriptUrl.trim() !== '') {
                 if (dot) dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-tealmed-500 border-2 border-white';
                 if (statusText) {
                     statusText.textContent = 'Đã kết nối Google Drive';
@@ -1517,7 +1602,7 @@
             } else {
                 if (dot) dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-white';
                 if (statusText) {
-                    statusText.textContent = 'Chưa dán link Drive';
+                    statusText.textContent = 'Đang lưu cục bộ trên máy';
                     statusText.className = 'text-[11px] font-bold text-amber-600';
                 }
             }
@@ -1911,6 +1996,7 @@
         }
 
         async function handleMultiPhotoSelect(event) {
+            const isFromCamera = event.target.id === 'upd-camera-input';
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
 
@@ -1918,13 +2004,19 @@
             const toProcess = files.slice(0, remaining);
             showToast(`Đang xử lý & nén ${toProcess.length} ảnh...`, 'info');
 
+            const pid = document.getElementById('upd-patient-id').value;
+            const patient = state.patients.find(p => p.id === pid);
+            const cleanPatientName = (patient ? patient.name : 'BenhNhan').replace(/\s+/g, '_');
+            const cleanDate = TODAY_STR.replace(/\//g, '-');
+
             let addedCount = 0;
             let autoMaskedCount = 0;
             for (const file of toProcess) {
                 try {
                     const compressed = await compressImageFile(file);
+                    const angleNum = state.tempPhotos.length + 1;
                     state.tempPhotos.push({
-                        label: `Góc ${state.tempPhotos.length + 1}`,
+                        label: `Góc ${angleNum}`,
                         sizeText: compressed.sizeText,
                         dataUrl: compressed.dataUrl,
                         rawDataUrl: compressed.rawDataUrl,
@@ -1932,6 +2024,11 @@
                     });
                     addedCount++;
                     if (compressed.eyeMasked) autoMaskedCount++;
+
+                    // Tự động lưu bản sao ảnh chụp về điện thoại của người chụp
+                    if (isFromCamera) {
+                        savePhotoToDevice(compressed.dataUrl, `${cleanPatientName}_${cleanDate}_Goc${angleNum}.jpg`);
+                    }
                 } catch (err) {
                     console.error('Lỗi xử lý ảnh:', err);
                     showToast('Không đọc được định dạng ảnh này, vui lòng thử chụp lại!', 'error');
@@ -1942,8 +2039,6 @@
             renderTempPhotosGrid();
             updateSubmitButtonLabel();
 
-            const pid = document.getElementById('upd-patient-id').value;
-            const patient = state.patients.find(p => p.id === pid);
             if (patient && state.tempPhotos.length > 0) {
                 const previewBox = document.getElementById('upd-drive-preview');
                 previewBox.classList.remove('hidden');
@@ -1951,8 +2046,9 @@
             }
 
             if (addedCount > 0) {
-                const maskNote = autoMaskedCount > 0 ? ` (Đã tự động che mắt ${autoMaskedCount} ảnh)` : '';
-                showToast(`Đã nhận ${addedCount} ảnh (<1MB)${maskNote}. Bấm "Lưu cập nhật ngay" để hoàn tất!`, 'success');
+                const maskNote = autoMaskedCount > 0 ? ` • Tự động che mắt ${autoMaskedCount} ảnh` : '';
+                const savedPhoneNote = (isFromCamera && state.autoSaveToDevice) ? ' • Đã lưu về máy' : '';
+                showToast(`Đã nhận ${addedCount} ảnh (<1MB)${maskNote}${savedPhoneNote}!`, 'success');
             }
         }
 
@@ -2336,16 +2432,24 @@
         }
 
         async function handleNewPatientFilePreview(event) {
+            const isFromCamera = event.target.id === 'np-camera-photos';
             const files = Array.from(event.target.files || []).slice(0, 4);
             if (!files.length) return;
+            const rawName = (document.getElementById('np-name').value || 'BenhNhanMoi').trim().replace(/\s+/g, '_');
+            const cleanDate = TODAY_STR.replace(/\//g, '-');
+
             state.newPatientFiles = [];
             for (const f of files) {
                 const compressed = await compressImageFile(f);
+                const angleNum = state.newPatientFiles.length + 1;
                 state.newPatientFiles.push({
-                    label: `Góc ${state.newPatientFiles.length + 1}`,
+                    label: `Góc ${angleNum}`,
                     sizeText: compressed.sizeText,
                     dataUrl: compressed.dataUrl
                 });
+                if (isFromCamera) {
+                    savePhotoToDevice(compressed.dataUrl, `${rawName}_${cleanDate}_NhapVien_Goc${angleNum}.jpg`);
+                }
             }
             document.getElementById('np-photos-status').textContent = `Đã chọn & nén ${state.newPatientFiles.length} ảnh (<1MB/ảnh).`;
         }
