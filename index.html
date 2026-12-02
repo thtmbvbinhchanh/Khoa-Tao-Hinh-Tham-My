@@ -242,7 +242,7 @@
         </section>
 
         <!-- EMPTY STATE -->
-        <section id="empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
+        <section id="empty-state" class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
             <div class="w-12 h-12 rounded-2xl bg-medical-50 text-medical-600 flex items-center justify-center mx-auto">
                 <i data-lucide="clipboard-plus" class="w-6 h-6"></i>
             </div>
@@ -1162,6 +1162,12 @@
         // =====================================================================
         // 3. KHỞI TẠO & ĐỒNG BỘ TỰ ĐỘNG
         // =====================================================================
+        function safeCreateIcons() {
+            if (window.lucide && typeof lucide.createIcons === 'function') {
+                try { lucide.createIcons(); } catch (e) {}
+            }
+        }
+
         async function initWoundCareApp() {
             try {
                 if (!state.appsScriptUrl && DEFAULT_APPS_SCRIPT_URL) {
@@ -1171,11 +1177,12 @@
                 populateDoctorDropdowns();
                 applyDisplayModeClass();
                 updateCloudStatusBadge();
+                renderAll();
+                safeCreateIcons();
+
                 await loadLocalData();
                 renderAll();
-                if (window.lucide) {
-                    try { lucide.createIcons(); } catch (e) {}
-                }
+                safeCreateIcons();
 
                 if (state.appsScriptUrl) {
                     syncFromGoogleCloud(true);
@@ -1183,6 +1190,7 @@
             } catch (err) {
                 console.error('Init error:', err);
                 renderAll();
+                safeCreateIcons();
             }
         }
 
@@ -1191,18 +1199,9 @@
         } else {
             initWoundCareApp();
         }
-
-        // Tự động đồng bộ nền mỗi 30 giây và khi quay lại ứng dụng trên điện thoại
-        setInterval(() => {
-            if (state.appsScriptUrl && document.visibilityState === 'visible') {
-                syncFromGoogleCloud(true);
-            }
-        }, 30000);
-
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && state.appsScriptUrl) {
-                syncFromGoogleCloud(true);
-            }
+        window.addEventListener('load', () => {
+            renderAll();
+            safeCreateIcons();
         });
 
         document.addEventListener('keydown', (e) => {
