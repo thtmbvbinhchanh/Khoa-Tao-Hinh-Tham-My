@@ -241,17 +241,19 @@
             <!-- Populated by JS -->
         </section>
 
-        <!-- EMPTY STATE -->
-        <section id="empty-state" class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
-            <div class="w-12 h-12 rounded-2xl bg-medical-50 text-medical-600 flex items-center justify-center mx-auto">
-                <i data-lucide="clipboard-plus" class="w-6 h-6"></i>
+        <!-- EMPTY STATE (Always visible when 0 patients) -->
+        <section id="empty-state" class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 sm:p-12 text-center space-y-3.5 shadow-2xs">
+            <div class="w-14 h-14 rounded-2xl bg-medical-50 text-medical-600 flex items-center justify-center mx-auto font-extrabold text-2xl">
+                +
             </div>
-            <h3 id="empty-state-title" class="font-bold text-slate-900 text-base">Chưa có bệnh nhân nào đang điều trị</h3>
-            <p id="empty-state-desc" class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">Bấm nút bên dưới để tiếp nhận bệnh nhân nội trú mới và bắt đầu theo dõi vết thương.</p>
-            <div id="empty-state-cta" class="pt-1">
-                <button onclick="openNewPatientModal()" class="bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-1.5">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                    <span>Tiếp nhận bệnh nhân đầu tiên</span>
+            <h3 id="empty-state-title" class="font-extrabold text-slate-900 text-base sm:text-lg">Chưa có bệnh nhân nào đang điều trị</h3>
+            <p id="empty-state-desc" class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">Bấm nút bên dưới để tiếp nhận bệnh nhân nội trú mới hoặc đồng bộ lại từ Google Drive của khoa.</p>
+            <div id="empty-state-cta" class="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <button onclick="openNewPatientModal()" class="bg-medical-600 hover:bg-medical-700 active:scale-95 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-xs inline-flex items-center gap-1.5 transition">
+                    <span>+ Tiếp nhận bệnh nhân mới</span>
+                </button>
+                <button onclick="manualCloudSync()" class="bg-tealmed-50 hover:bg-tealmed-100 text-tealmed-800 border border-tealmed-200 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl inline-flex items-center gap-1.5 transition">
+                    <span>Tải dữ liệu từ Google Drive</span>
                 </button>
             </div>
         </section>
