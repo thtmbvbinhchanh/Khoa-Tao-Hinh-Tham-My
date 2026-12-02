@@ -768,9 +768,9 @@
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 animate-fade-in">
             <h3 class="text-base font-extrabold text-rose-600">Xác nhận xóa vĩnh viễn hồ sơ?</h3>
             <p class="text-xs text-slate-600">
-                Hồ sơ bệnh nhân và toàn bộ hình ảnh của ca này sẽ bị xóa khỏi ứng dụng và đồng bộ xóa trên Google Drive. Vui lòng nhập mật khẩu khoa để xác nhận:
+                Hồ sơ bệnh nhân và toàn bộ hình ảnh của ca này sẽ bị xóa khỏi ứng dụng và đồng bộ xóa trên Google Drive. Vui lòng nhập mật khẩu khoa (<strong>thtm@2025</strong>) để xác nhận:
             </p>
-            <input type="password" id="delete-patient-password" placeholder="Nhập mật khẩu xóa ca..."
+            <input type="text" id="delete-patient-password" placeholder="Nhập mật khẩu: thtm@2025" autocomplete="off" autocapitalize="none"
                 onkeydown="if(event.key==='Enter'){event.preventDefault();confirmDeletePatient();}"
                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
             <div class="flex items-center justify-end gap-2 pt-2">
@@ -1877,9 +1877,9 @@
 
         async function confirmDeletePatient() {
             const pwInput = document.getElementById('delete-patient-password');
-            const enteredPw = pwInput ? pwInput.value.trim() : '';
+            const enteredPw = pwInput ? pwInput.value.trim().toLowerCase() : '';
             if (enteredPw !== 'thtm@2025') {
-                showToast('Sai mật khẩu xác nhận xóa ca! Vui lòng thử lại.', 'warning');
+                showToast('Sai mật khẩu xác nhận xóa ca! Mật khẩu là: thtm@2025', 'warning');
                 if (pwInput) pwInput.focus();
                 return;
             }
