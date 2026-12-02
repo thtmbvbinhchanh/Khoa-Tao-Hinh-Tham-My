@@ -2130,39 +2130,40 @@
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <span class="text-xs font-extrabold text-slate-900">${escapeHtml(ses.date)}</span>
-                                ${ses.milestone && ses.milestone !== 'Ngày thường'
-                                    ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">${escapeHtml(ses.milestone)}</span>`
-                                    : ''
-                                }
+                                ${ses.milestone && ses.milestone !== 'Ngày thường' ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">${escapeHtml(ses.milestone)}</span>` : ''}
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="text-[11px] font-semibold ${ses.isProxy ? 'text-amber-700' : 'text-slate-500'}">
-                                    ${escapeHtml(ses.updatedByName || 'BS Khoa')}${ses.isProxy ? ' (Cập nhật hộ)' : ''}
+                                <span class="text-[11px] font-semibold text-slate-500">
+                                    ${ses.isProxy ? `<span class="text-amber-700 font-bold">Cập nhật hộ: ${escapeHtml(ses.updatedByName || '')}</span>` : escapeHtml(ses.updatedByName || '')}
                                 </span>
-                                <button type="button" onclick="deleteSessionFromPatient('${patient.id}', '${ses.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold transition" title="Xóa đợt chụp nhầm này">
+                                <button type="button" onclick="deleteSessionFromPatient('${patient.id}', '${ses.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold border border-rose-200 transition" title="Xóa cả đợt chụp này">
                                     Xóa đợt này
                                 </button>
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            ${(ses.photos || []).map((ph, idx) => `
-                                <div class="relative aspect-4/3 rounded-xl overflow-hidden bg-slate-900 border border-slate-200 group">
-                                    <img src="${ph.dataUrl}" onclick="openBriefingLightbox('${ph.dataUrl}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} (Góc ${idx + 1})')" class="w-full h-full object-cover cursor-zoom-in">
-                                    <button type="button" onclick="deleteSinglePhotoFromPatient('${patient.id}', '${ses.id}', '${ph.id}')" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center shadow-xs transition" title="Xóa tấm ảnh up nhầm này">
-                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                    </button>
-                                </div>
-                            `).join('')}
-                        </div>
-
-                        ${(ses.statuses?.length || ses.methods?.length) ? `
-                            <div class="flex flex-wrap gap-1">
-                                ${(ses.statuses || []).map(s => `<span class="px-2 py-0.5 rounded bg-medical-100/80 text-medical-800 text-[10px] font-bold">${escapeHtml(s)}</span>`).join('')}
-                                ${(ses.methods || []).map(m => `<span class="px-2 py-0.5 rounded bg-tealmed-100/80 text-tealmed-800 text-[10px] font-bold">${escapeHtml(m)}</span>`).join('')}
+                        ${((ses.statuses && ses.statuses.length > 0) || (ses.methods && ses.methods.length > 0)) ? `
+                            <div class="flex flex-wrap gap-1.5">
+                                ${(ses.statuses || []).map(st => `<span class="px-2 py-0.5 rounded-md bg-medical-100/80 text-medical-800 text-[11px] font-bold">${escapeHtml(st)}</span>`).join('')}
+                                ${(ses.methods || []).map(mt => `<span class="px-2 py-0.5 rounded-md bg-tealmed-100/80 text-tealmed-800 text-[11px] font-bold">${escapeHtml(mt)}</span>`).join('')}
                             </div>
                         ` : ''}
-                        ${ses.note ? `<p class="text-xs text-slate-700">${escapeHtml(ses.note)}</p>` : ''}
+
+                        ${ses.note ? `<p class="text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-slate-100">${escapeHtml(ses.note)}</p>` : ''}
+
+                        ${ses.photos && ses.photos.length > 0 ? `
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                                ${ses.photos.map((ph, idx) => `
+                                    <div class="relative aspect-4/3 rounded-xl overflow-hidden bg-slate-900 border border-slate-200 group">
+                                        <img src="${ph.dataUrl}" onclick="openBriefingLightbox('${ph.dataUrl}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} - Góc ${idx + 1}')" alt="Góc ${idx + 1}" class="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition">
+                                        <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">Góc ${idx + 1}</span>
+                                        <button type="button" onclick="deleteSinglePhotoFromPatient('${patient.id}', '${ses.id}', '${ph.id}')" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-xs transition" title="Xóa hình ảnh dư thừa này">
+                                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
                     </div>
                 `).join('');
             }
@@ -2177,7 +2178,8 @@
             const ses = (patient.sessions || []).find(s => s.id === sessionId);
             if (!ses) return;
 
-            markIdAsDeleted(photoId);
+            const targetPhoto = (ses.photos || []).find(ph => ph.id === photoId);
+            markIdAsDeleted(photoId, targetPhoto ? targetPhoto.dataUrl : '');
             ses.photos = (ses.photos || []).filter(ph => ph.id !== photoId);
 
             if (ses.photos.length === 0 && !ses.note && (!ses.statuses || ses.statuses.length === 0)) {
@@ -2189,7 +2191,7 @@
             await saveLocalData();
             openPatientDetail(patientId);
             renderAll();
-            showToast('Đã xóa hình ảnh khỏi hồ sơ.', 'info');
+            showToast('Đã xóa hình ảnh trên máy & Google Drive.', 'info');
             syncToGoogleCloud('savePatient', patient);
         }
 
@@ -2198,7 +2200,7 @@
             if (!patient) return;
             const ses = (patient.sessions || []).find(s => s.id === sessionId);
             if (ses) {
-                (ses.photos || []).forEach(ph => markIdAsDeleted(ph.id));
+                (ses.photos || []).forEach(ph => markIdAsDeleted(ph.id, ph.dataUrl));
             }
             markIdAsDeleted(sessionId);
             patient.sessions = (patient.sessions || []).filter(s => s.id !== sessionId);
@@ -2207,7 +2209,7 @@
             await saveLocalData();
             openPatientDetail(patientId);
             renderAll();
-            showToast('Đã xóa đợt cập nhật khỏi hồ sơ.', 'info');
+            showToast('Đã xóa đợt cập nhật trên máy & Google Drive.', 'info');
             syncToGoogleCloud('savePatient', patient);
         }
 
@@ -2263,7 +2265,7 @@
             markIdAsDeleted(patient.id);
             (patient.sessions || []).forEach(s => {
                 markIdAsDeleted(s.id);
-                (s.photos || []).forEach(ph => markIdAsDeleted(ph.id));
+                (s.photos || []).forEach(ph => markIdAsDeleted(ph.id, ph.dataUrl));
             });
 
             state.patients = state.patients.filter(p => p.id !== patient.id);
