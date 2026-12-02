@@ -1174,10 +1174,16 @@
                     (existing.sessions || []).forEach(s => { sesMap[s.id] = s; });
                     (inc.sessions || []).forEach(s => { sesMap[s.id] = s; });
                     const mergedSessions = Object.values(sesMap).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+                    // Hồ sơ nào có thời gian chỉnh sửa (updatedAt) mới hơn sẽ quyết định bác sĩ điều trị, trạng thái xuất viện & chỉ đạo
+                    const incNewer = (inc.updatedAt || 0) >= (existing.updatedAt || 0);
+                    const primaryMeta = incNewer ? inc : existing;
+
                     map[inc.id] = {
                         ...existing,
-                        ...inc,
-                        directive: inc.directive || existing.directive || '',
+                        ...primaryMeta,
+                        updatedAt: Math.max(existing.updatedAt || 0, inc.updatedAt || 0),
+                        directive: primaryMeta.directive || existing.directive || inc.directive || '',
                         sessions: mergedSessions
                     };
                 }
@@ -1265,9 +1271,22 @@
                 return;
             }
             try {
+                // Tạo bản sao nhẹ: chỉ gửi dữ liệu chữ + ảnh mới chụp (Base64), các ảnh cũ đã là link Drive nên không gửi lại để tránh nghẽn payload
+                const lightPatient = JSON.parse(JSON.stringify(patientObj));
+                if (lightPatient && Array.isArray(lightPatient.sessions)) {
+                    lightPatient.sessions.forEach(s => {
+                        if (Array.isArray(s.photos)) {
+                            s.photos = s.photos.map(ph => ({
+                                id: ph.id,
+                                dataUrl: ph.dataUrl
+                            }));
+                        }
+                    });
+                }
+
                 const payload = {
                     action: action,
-                    patient: patientObj,
+                    patient: lightPatient,
                     session: latestSession,
                     deletedIds: state.deletedIds
                 };
@@ -1768,6 +1787,7 @@
 
             const newPatient = {
                 id: 'pt-' + Date.now(),
+                updatedAt: Date.now(),
                 name: name,
                 birthYear: birthYear,
                 gender: gender,
@@ -2024,6 +2044,7 @@
 
             if (!patient.sessions) patient.sessions = [];
             patient.sessions.push(newSession);
+            patient.updatedAt = Date.now();
 
             await saveLocalData();
             closeModal('update-modal');
@@ -2158,6 +2179,7 @@
                 markIdAsDeleted(sessionId);
                 patient.sessions = patient.sessions.filter(s => s.id !== sessionId);
             }
+            patient.updatedAt = Date.now();
 
             await saveLocalData();
             openPatientDetail(patientId);
@@ -2175,6 +2197,7 @@
             }
             markIdAsDeleted(sessionId);
             patient.sessions = (patient.sessions || []).filter(s => s.id !== sessionId);
+            patient.updatedAt = Date.now();
 
             await saveLocalData();
             openPatientDetail(patientId);
@@ -2188,6 +2211,7 @@
             if (!patient) return;
             const newDocId = document.getElementById('det-reassign-select').value;
             patient.doctorId = newDocId;
+            patient.updatedAt = Date.now();
             await saveLocalData();
             openPatientDetail(patient.id);
             renderAll();
@@ -2199,6 +2223,7 @@
             const patient = state.patients.find(p => p.id === state.detailPatientId);
             if (!patient) return;
             patient.status = patient.status === 'discharged' ? 'active' : 'discharged';
+            patient.updatedAt = Date.now();
             await saveLocalData();
             closeModal('detail-modal');
             renderAll();
@@ -2629,6 +2654,7 @@
             if (!pt) return;
             const val = document.getElementById('br-directive-input').value.trim();
             pt.directive = val;
+            pt.updatedAt = Date.now();
             await saveLocalData();
             showToast(`Đã lưu chỉ đạo giao ban cho BN ${pt.name}!`, 'success');
             syncToGoogleCloud('savePatient', pt);
