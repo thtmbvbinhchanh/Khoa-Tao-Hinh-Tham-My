@@ -1196,14 +1196,14 @@
         // =====================================================================
         // 5. ĐỒNG BỘ GOOGLE DRIVE KHOA (AUTO CLOUD SYNC + JSONP FALLBACK)
         // =====================================================================
-        function fetchCloudViaJsonp(url) {
+        function fetchCloudViaJsonp(url, extraParams = {}) {
             return new Promise((resolve, reject) => {
                 const cbName = 'wcCloudCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                 const script = document.createElement('script');
                 const timer = setTimeout(() => {
                     cleanup();
                     reject(new Error('JSONP timeout'));
-                }, 12000);
+                }, 15000);
 
                 function cleanup() {
                     clearTimeout(timer);
@@ -1221,40 +1221,25 @@
                     reject(new Error('JSONP script error'));
                 };
 
+                const params = new URLSearchParams({
+                    callback: cbName,
+                    _t: String(Date.now()),
+                    ...extraParams
+                });
                 const sep = url.includes('?') ? '&' : '?';
-                script.src = `${url}${sep}callback=${cbName}&_t=${Date.now()}`;
+                script.src = `${url}${sep}${params.toString()}`;
                 document.body.appendChild(script);
             });
         }
 
         async function syncFromGoogleCloud(isSilent = false) {
             if (!state.appsScriptUrl) return;
-            // Tránh kéo dữ liệu cũ từ server đè ngược lại khi vừa thao tác xong trong vòng 7 giây
             if (isSilent && (Date.now() - (state.lastMutationTime || 0) < 7000)) {
                 return;
             }
             try {
                 updateLiveSyncBadge('syncing');
-                let cloudPatients = null;
-
-                try {
-                    const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
-                    const res = await fetch(`${state.appsScriptUrl}${sep}_t=${Date.now()}`, {
-                        method: 'GET',
-                        redirect: 'follow',
-                        cache: 'no-store'
-                    });
-                    if (res.ok) {
-                        cloudPatients = await res.json();
-                    }
-                } catch (fetchErr) {
-                    cloudPatients = null;
-                }
-
-                // Luôn dự phòng tự động bằng JSONP nếu fetch bị CORS/Redirect của Google chặn
-                if (!Array.isArray(cloudPatients)) {
-                    cloudPatients = await fetchCloudViaJsonp(state.appsScriptUrl);
-                }
+                let cloudPatients = await fetchCloudViaJsonp(state.appsScriptUrl);
 
                 if (Array.isArray(cloudPatients)) {
                     state.patients = mergePatientLists(state.patients, cloudPatients);
@@ -1269,7 +1254,7 @@
                 console.warn('Cloud sync warning:', err);
                 updateLiveSyncBadge('local');
                 if (!isSilent) {
-                    showToast('Lỗi kết nối Drive: Hãy mở script.google.com -> Triển khai -> Quản lý triển khai -> Chọn "Bất kỳ ai (Anyone)" và "Phiên bản mới".', 'warning');
+                    showToast('Chưa nhận được phản hồi từ Google Drive. Kiểm tra lại mục Triển khai -> Bất kỳ ai (Anyone).', 'warning');
                 }
             }
         }
@@ -1282,19 +1267,44 @@
                 return;
             }
             try {
-                // Tạo bản sao nhẹ: chỉ gửi dữ liệu chữ + ảnh mới chụp (Base64), các ảnh cũ đã là link Drive nên không gửi lại
                 const lightPatient = JSON.parse(JSON.stringify(patientObj));
+                let hasNewBase64Photo = false;
                 if (lightPatient && Array.isArray(lightPatient.sessions)) {
                     lightPatient.sessions.forEach(s => {
                         if (Array.isArray(s.photos)) {
-                            s.photos = s.photos.map(ph => ({
-                                id: ph.id,
-                                dataUrl: ph.dataUrl
-                            }));
+                            s.photos = s.photos.map(ph => {
+                                if (ph.dataUrl && ph.dataUrl.startsWith('data:image')) {
+                                    hasNewBase64Photo = true;
+                                }
+                                return { id: ph.id, dataUrl: ph.dataUrl };
+                            });
                         }
                     });
                 }
 
+                // Nếu chỉ là chỉnh sửa thông tin (Chuyển BS, Xóa ảnh, Xuất viện, Chỉ đạo, Xóa ca):
+                // Gửi trực tiếp qua JSONP GET để Google Apps Script thực thi ngay và trả xác nhận thật!
+                if (!hasNewBase64Photo) {
+                    const res = await fetchCloudViaJsonp(state.appsScriptUrl, {
+                        op: action,
+                        payload: JSON.stringify({
+                            action: action,
+                            patient: lightPatient,
+                            deletedIds: state.deletedIds
+                        })
+                    });
+                    if (res && (res.status === 'success' || res.status === 'deleted')) {
+                        if (Array.isArray(res.db)) {
+                            state.patients = mergePatientLists(state.patients, res.db);
+                            await saveLocalData();
+                            renderAll();
+                        }
+                        updateLiveSyncBadge('saved');
+                        return;
+                    }
+                }
+
+                // Nếu có ảnh Base64 mới chụp: dùng POST gửi lên Drive
                 const payload = {
                     action: action,
                     patient: lightPatient,
@@ -1309,7 +1319,6 @@
                     body: JSON.stringify(payload)
                 });
 
-                // Sau 3.5 giây tự động đối chiếu lại với Google Drive để xác nhận đã ghi thành công
                 setTimeout(() => {
                     updateLiveSyncBadge('saved');
                     syncFromGoogleCloud(true);
@@ -1317,6 +1326,7 @@
             } catch (err) {
                 console.warn('Cloud push error:', err);
                 updateLiveSyncBadge('local');
+                showToast('Thao tác đã lưu trên máy này, sẽ tự đẩy lại lên Drive khi có mạng.', 'warning');
             }
         }
 
