@@ -100,6 +100,19 @@
             #print-area, #print-area * { visibility: visible; }
             #print-area { position: absolute; left: 0; top: 0; width: 100%; }
         }
+
+        /* Laser Pointer Glow Effect */
+        .laser-dot {
+            position: fixed;
+            width: 18px;
+            height: 18px;
+            border-radius: 9999px;
+            background: radial-gradient(circle, #ffffff 0%, #ff1e1e 40%, rgba(255, 0, 0, 0.85) 70%, transparent 100%);
+            box-shadow: 0 0 12px 4px rgba(255, 30, 30, 0.9), 0 0 24px 8px rgba(255, 0, 0, 0.5);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 90;
+        }
     </style>
 </head>
 <body class="text-slate-800 antialiased pb-24 md:pb-10">
@@ -645,7 +658,13 @@
                     <div id="br-slider-view" class="hidden flex-1 flex flex-col space-y-2.5">
                         <div class="flex items-center justify-between">
                             <span class="text-xs text-slate-400">Kéo thanh trượt giữa ảnh để đối chiếu trực tiếp:</span>
-                            <div id="br-angle-tabs" class="flex items-center gap-1"></div>
+                            <div class="flex items-center gap-2">
+                                <div id="br-angle-tabs" class="flex items-center gap-1"></div>
+                                <button type="button" onclick="openCurrentSliderFullscreen()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold flex items-center gap-1 transition" title="Phóng to toàn màn hình & Vẽ chỉ đạo">
+                                    <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                                    <span class="hidden sm:inline">Toàn màn hình / Vẽ</span>
+                                </button>
+                            </div>
                         </div>
                         <div id="ba-slider-box" class="ba-container flex-1 min-h-[300px] sm:min-h-[380px] rounded-xl bg-black border border-slate-800">
                             <img id="ba-img-b" src="" alt="Mốc B" class="w-full h-full object-contain block">
@@ -680,14 +699,86 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL 5: CÀI ĐẶT HIỂN THỊ & KẾT NỐI GOOGLE DRIVE KHOA                 -->
+    <!-- MODAL 8: FULLSCREEN BRIEFING LIGHTBOX + LASER POINTER & SURGICAL DRAW -->
+    <!-- ===================================================================== -->
+    <div id="briefing-lightbox-modal" class="fixed inset-0 z-[70] hidden bg-black/95 text-white flex flex-col select-none">
+        <!-- Top Surgical Annotation Toolbar -->
+        <div class="px-3 sm:px-5 py-2.5 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 z-20">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" onclick="closeBriefingLightbox()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 transition shrink-0">
+                    <i data-lucide="minimize-2" class="w-4 h-4"></i>
+                    <span>Thu nhỏ</span>
+                </button>
+                <span id="lb-caption" class="text-xs sm:text-sm font-bold text-amber-300 truncate">Mốc B • Góc 1</span>
+            </div>
+
+            <!-- Interactive Tools: Laser | Pen | Colors | Undo/Clear | Zoom -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- Tool Switcher -->
+                <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                    <button type="button" id="lb-tool-laser" onclick="setLightboxTool('laser')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-600 text-white flex items-center gap-1 transition">
+                        <i data-lucide="target" class="w-3.5 h-3.5"></i>
+                        <span>Chuột Laser</span>
+                    </button>
+                    <button type="button" id="lb-tool-draw" onclick="setLightboxTool('draw')" class="px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition">
+                        <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                        <span>Vẽ đường mổ</span>
+                    </button>
+                </div>
+
+                <!-- Color Picker for Surgical Drawing -->
+                <div id="lb-color-group" class="flex items-center gap-1 bg-slate-950 px-2 py-1.5 rounded-xl border border-slate-800">
+                    <button type="button" onclick="setLightboxColor('#ef4444')" data-color="#ef4444" class="lb-color-btn w-5 h-5 rounded-full bg-red-500 ring-2 ring-white scale-110 transition" title="Màu đỏ (Đường rạch / Vạt da)"></button>
+                    <button type="button" onclick="setLightboxColor('#facc15')" data-color="#facc15" class="lb-color-btn w-5 h-5 rounded-full bg-yellow-400 opacity-75 hover:opacity-100 transition" title="Màu vàng (Vùng lưu ý / Hoại tử)"></button>
+                    <button type="button" onclick="setLightboxColor('#22c55e')" data-color="#22c55e" class="lb-color-btn w-5 h-5 rounded-full bg-green-500 opacity-75 hover:opacity-100 transition" title="Màu xanh (Hướng chuyển vạt)"></button>
+                </div>
+
+                <!-- Undo & Clear Temporary Drawings -->
+                <div class="flex items-center gap-1">
+                    <button type="button" onclick="undoLightboxStroke()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition" title="Hoàn tác nét vừa vẽ">
+                        <i data-lucide="undo-2" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" onclick="clearLightboxCanvas()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-900/70 text-rose-300 border border-slate-700 text-xs font-bold flex items-center gap-1 transition" title="Xóa toàn bộ nét vẽ tạm">
+                        <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">Xóa nét</span>
+                    </button>
+                </div>
+
+                <!-- Zoom Focus Controls -->
+                <div class="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded-xl border border-slate-800 text-xs">
+                    <button type="button" onclick="adjustLightboxZoom(-0.25)" class="p-1 hover:text-amber-400" title="Thu nhỏ"><i data-lucide="zoom-out" class="w-4 h-4"></i></button>
+                    <span id="lb-zoom-label" class="font-mono font-bold text-[11px] px-1 text-slate-300">100%</span>
+                    <button type="button" onclick="adjustLightboxZoom(0.25)" class="p-1 hover:text-amber-400" title="Phóng to focus"><i data-lucide="zoom-in" class="w-4 h-4"></i></button>
+                    <button type="button" onclick="resetLightboxZoom()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 ml-0.5">1:1</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fullscreen Interactive Stage -->
+        <div id="lb-stage" class="relative flex-1 overflow-hidden flex items-center justify-center bg-black touch-none">
+            <div id="lb-zoom-wrapper" class="relative flex items-center justify-center transition-transform duration-150 ease-out" style="transform: scale(1);">
+                <img id="lb-image" src="" alt="Hình ảnh giao ban toàn màn hình" class="max-w-[96vw] max-h-[86vh] object-contain pointer-events-none select-none block">
+                <canvas id="lb-canvas" class="absolute inset-0 w-full h-full z-10"></canvas>
+            </div>
+            <!-- Floating Laser Dot -->
+            <div id="lb-laser-dot" class="laser-dot hidden"></div>
+        </div>
+
+        <!-- Bottom Hint Bar -->
+        <div class="px-4 py-2 bg-slate-950 border-t border-slate-900 text-center text-[11px] text-slate-400">
+            Mẹo giao ban: Dùng <strong class="text-rose-400">Chuột Laser</strong> để chỉ điểm hoặc chuyển sang <strong class="text-amber-400">Vẽ đường mổ</strong> để phác thảo trực tiếp (nét vẽ chỉ hiển thị tạm thời, không ghi đè ảnh gốc). Bấm <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">ESC</kbd> để thoát.
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 5: CÀI ĐẶT HIỂN THỊ & LIÊN KẾT GOOGLE DRIVE KHOA                -->
     <!-- ===================================================================== -->
     <div id="cloud-settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
         <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                 <div class="flex items-center gap-2">
                     <i data-lucide="settings" class="w-5 h-5 text-medical-600"></i>
-                    <h3 class="font-bold text-slate-900 text-base">Cài đặt hệ thống</h3>
+                    <h3 class="font-bold text-slate-900 text-base">Cài đặt hệ thống & Hiển thị</h3>
                 </div>
                 <button onclick="closeModal('cloud-settings-modal')" class="p-2 rounded-full hover:bg-slate-200/70 text-slate-500">
                     <i data-lucide="x" class="w-5 h-5"></i>
@@ -695,98 +786,112 @@
             </div>
 
             <div class="p-5 overflow-y-auto space-y-5">
-                <!-- Device Display Mode -->
-                <div class="space-y-2">
-                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">1. Chế độ giao diện thiết bị</label>
+                <!-- 1. Display Mode -->
+                <div>
+                    <label class="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">1. Chế độ giao diện thiết bị</label>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" id="disp-btn-auto" onclick="setDisplayMode('auto')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center">Tự động</button>
-                        <button type="button" id="disp-btn-mobile" onclick="setDisplayMode('mobile')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">Điện thoại (1 cột)</button>
-                        <button type="button" id="disp-btn-desktop" onclick="setDisplayMode('desktop')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">Máy tính (3 cột)</button>
+                        <button type="button" id="disp-btn-auto" onclick="setDisplayMode('auto')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-medical-600 bg-medical-50 text-medical-800 transition text-center">
+                            Tự động
+                        </button>
+                        <button type="button" id="disp-btn-mobile" onclick="setDisplayMode('mobile')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">
+                            Điện thoại (1 cột)
+                        </button>
+                        <button type="button" id="disp-btn-desktop" onclick="setDisplayMode('desktop')" class="disp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-center">
+                            Máy tính (3 cột)
+                        </button>
                     </div>
                 </div>
 
-                <!-- Image Compression Quality -->
-                <div class="space-y-2">
-                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">2. Chất lượng nén ảnh tự động (&lt;1MB)</label>
+                <!-- 2. Compression Preset -->
+                <div>
+                    <label class="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">2. Chất lượng nén ảnh (&lt; 1MB)</label>
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="comp-btn-standard" onclick="setCompressionPreset('standard')" class="comp-btn px-3 py-2.5 rounded-xl text-xs font-bold border border-tealmed-600 bg-tealmed-50 text-tealmed-900 transition text-left">
-                            <span class="block">Tiêu chuẩn (~400KB)</span>
-                            <span class="text-[11px] font-normal opacity-80">Tải cực nhanh khi đi buồng</span>
+                            <span class="block font-extrabold">Tiêu chuẩn (~400KB)</span>
+                            <span class="text-[11px] font-normal opacity-80">Tải siêu nhanh khi đi buồng</span>
                         </button>
                         <button type="button" id="comp-btn-high" onclick="setCompressionPreset('high')" class="comp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left">
-                            <span class="block">Độ nét cao (~750KB)</span>
-                            <span class="text-[11px] font-normal opacity-80">Soi rõ chi tiết mô hạt</span>
+                            <span class="block font-extrabold">Độ nét cao (~750KB)</span>
+                            <span class="text-[11px] font-normal opacity-80">Soi rõ chi tiết vạt da / vi phẫu</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Google Drive Sync URL -->
-                <div class="space-y-2 pt-2 border-t border-slate-100">
+                <!-- 3. Google Drive Cloud Link -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
                     <div class="flex items-center justify-between">
-                        <label class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">3. Đồng bộ Google Drive Khoa</label>
-                        <span id="cloud-status-text" class="text-[11px] font-bold text-amber-600">Đang lưu cục bộ</span>
+                        <label class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">3. Kho lưu trữ Google Drive Khoa</label>
+                        <span id="cloud-status-text" class="text-[11px] font-bold text-tealmed-700">Đã kết nối mặc định</span>
                     </div>
-                    <input type="url" id="apps-script-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-medical-500 focus:outline-none">
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="saveCloudUrl()" class="flex-1 bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs py-2.5 rounded-xl transition">
-                            Lưu liên kết Drive
+                    <input type="url" id="apps-script-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:ring-2 focus:ring-medical-500 focus:outline-none">
+                    <div class="flex items-center gap-2 pt-1">
+                        <button type="button" onclick="saveCloudUrl()" class="flex-1 bg-medical-600 hover:bg-medical-700 text-white font-bold text-xs py-2 px-3 rounded-xl transition">
+                            Lưu liên kết
                         </button>
-                        <button type="button" onclick="manualCloudSync()" class="px-3.5 py-2.5 rounded-xl bg-tealmed-50 hover:bg-tealmed-100 text-tealmed-800 border border-tealmed-200 font-bold text-xs flex items-center gap-1.5 transition">
+                        <button type="button" onclick="manualCloudSync()" class="px-3 py-2 rounded-xl bg-tealmed-600 hover:bg-tealmed-700 text-white font-bold text-xs flex items-center gap-1.5 transition">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Đồng bộ ngay</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Clear Local Cache -->
-                <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-500">Xóa dữ liệu bộ nhớ tạm trên trình duyệt này</span>
+                <!-- 4. Clear Local Browser Cache -->
+                <div class="pt-1 border-t border-slate-100 flex items-center justify-between">
+                    <span class="text-xs text-slate-500">Làm sạch dữ liệu tạm trên trình duyệt này:</span>
                     <button type="button" onclick="openModal('reset-modal')" class="text-xs font-bold text-rose-600 hover:underline">
-                        Làm sạch bộ nhớ tạm
+                        Xóa bộ nhớ tạm
                     </button>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- ===================================================================== -->
-    <!-- MODAL 6: XÁC NHẬN LÀM SẠCH BỘ NHỚ TẠM                                 -->
-    <!-- ===================================================================== -->
-    <div id="reset-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
-            <h3 class="font-bold text-slate-900 text-base">Xác nhận làm sạch bộ nhớ tạm?</h3>
-            <p class="text-xs text-slate-600 leading-relaxed">Thao tác này chỉ xóa dữ liệu lưu tạm trên trình duyệt hiện tại (không ảnh hưởng đến dữ liệu đã lưu trên Google Drive Khoa).</p>
-            <div class="flex items-center justify-end gap-2">
-                <button type="button" onclick="closeModal('reset-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Hủy</button>
-                <button type="button" onclick="confirmClearLocalData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa tạm</button>
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+                <button type="button" onclick="closeModal('cloud-settings-modal')" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs sm:text-sm">
+                    Đóng
+                </button>
             </div>
         </div>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL 7: XÁC NHẬN XÓA BỆNH NHÂN TEST (MẬT KHẨU KHOA: thtm@2025)       -->
+    <!-- MODAL 6: XÁC NHẬN XÓA HỒ SƠ TEST BẰNG MẬT KHẨU KHOA (thtm@2025)        -->
     <!-- ===================================================================== -->
-    <div id="delete-patient-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div id="delete-patient-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
-            <div class="flex items-center gap-3 text-rose-600">
+            <div class="flex items-center gap-2.5 text-rose-600">
                 <div class="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
                     <i data-lucide="shield-alert" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h3 class="font-bold text-slate-900 text-sm">Xóa vĩnh viễn hồ sơ bệnh nhân</h3>
-                    <p id="del-pt-target-name" class="text-xs text-slate-500 mt-0.5 truncate">Nhập mật khẩu khoa để xác nhận</p>
+                    <h3 class="font-bold text-slate-900 text-base">Xóa hồ sơ bệnh nhân</h3>
+                    <p id="del-pt-target-name" class="text-xs text-slate-500 font-medium">Hồ sơ</p>
                 </div>
             </div>
-
-            <div class="space-y-1.5">
-                <label class="block text-xs font-bold text-slate-700">Mật khẩu xác nhận của khoa *</label>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Chỉ sử dụng chức năng này để xóa các hồ sơ nhập thử nghiệm (test). Vui lòng nhập <strong>mật khẩu đặc biệt của khoa</strong> để xác nhận:
+            </p>
+            <div>
                 <input type="password" id="del-pt-password-input" onkeydown="if(event.key==='Enter') confirmDeletePatientWithPassword()" placeholder="Nhập mật khẩu khoa..." class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
-                <p id="del-pt-error-msg" class="hidden text-xs font-semibold text-rose-600">Mật khẩu không chính xác!</p>
+                <p id="del-pt-error-msg" class="hidden text-xs font-bold text-rose-600 mt-1.5">Mật khẩu không chính xác!</p>
             </div>
+            <div class="flex items-center gap-2 pt-1">
+                <button type="button" onclick="closeModal('delete-patient-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">Hủy</button>
+                <button type="button" onclick="confirmDeletePatientWithPassword()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs">Xác nhận xóa</button>
+            </div>
+        </div>
+    </div>
 
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button type="button" onclick="closeModal('delete-patient-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Hủy</button>
-                <button type="button" onclick="confirmDeletePatientWithPassword()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa</button>
+    <!-- ===================================================================== -->
+    <!-- MODAL 7: XÁC NHẬN LÀM SẠCH BỘ NHỚ TẠM TRÌNH DUYỆT                     -->
+    <!-- ===================================================================== -->
+    <div id="reset-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
+            <h3 class="font-bold text-slate-900 text-base">Làm sạch bộ nhớ tạm trình duyệt?</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Thao tác này chỉ xóa dữ liệu lưu tạm trên trình duyệt hiện tại (không xóa ảnh đã lưu trên Google Drive Khoa). Sau khi làm sạch, hệ thống sẽ tự tải lại dữ liệu từ Google Drive.
+            </p>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeModal('reset-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">Hủy</button>
+                <button type="button" onclick="confirmClearLocalData()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs">Làm sạch ngay</button>
             </div>
         </div>
     </div>
@@ -798,6 +903,13 @@
     <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
     <!-- ===================================================================== -->
     <script>
+        // =====================================================================
+        // ĐƯỜNG LINK GOOGLE APPS SCRIPT MẶC ĐỊNH CỦA KHOA (DÁN LINK CỦA BẠN VÀO ĐÂY)
+        // Khi dán link vào đây trước khi up lên GitHub, tất cả mọi người truy cập
+        // sẽ tự động kết nối và đồng bộ ngay lập tức mà không cần cài đặt lại!
+        // =====================================================================
+        const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz1IAGiKilnxjrOfjbeVKzQM5cFfSFFeuwimsG5H4bkS4ucG07NQb2KeStOgATH3DiHFA/exec";
+
         // 1. EXACT LIST OF 6 DOCTORS (BS Lộc has discreet admin permissions, no badge shown)
         const DOCTORS = [
             { id: 'bs_loc',   name: 'BS Lộc',   isAdmin: true },
@@ -896,7 +1008,7 @@
             filterDoctorId: null,
             filterOverdueOnly: false,
             patients: [],
-            appsScriptUrl: '',
+            appsScriptUrl: DEFAULT_APPS_SCRIPT_URL,
             displayMode: 'auto', // 'auto' | 'mobile' | 'desktop'
             compressionPreset: 'standard', // 'standard' (~400KB) | 'high' (~750KB)
             // Update modal temp state
@@ -914,22 +1026,29 @@
             brSessionIdxA: 0,
             brSessionIdxB: 0,
             brViewMode: 'grid', // 'grid' | 'slider'
-            brAngleIdx: 0
+            brAngleIdx: 0,
+            // Lightbox Laser & Surgical Drawing state
+            lbTool: 'laser', // 'laser' | 'draw'
+            lbColor: '#ef4444',
+            lbZoom: 1,
+            lbIsDrawing: false,
+            lbStrokes: []
         };
 
-        // 4. BOOTSTRAP ON WINDOW LOAD
-        window.onload = function () {
+        // 4. BOOTSTRAP ON WINDOW LOAD (Tự động đồng bộ mỗi khi mở hoặc F5 tải lại trang)
+        window.onload = async function () {
             loadLocalData();
             populateDoctorDropdowns();
             applyRoleDefaultView();
             applyDisplayModeLayout();
             renderAll();
             initBeforeAfterDrag();
+            initLightboxAnnotationEvents();
             lucide.createIcons();
 
-            // If Apps Script URL is configured, fetch latest cloud data silently
+            // Tự động đồng bộ dữ liệu từ Google Drive Khoa mỗi lần mở/reset trang
             if (state.appsScriptUrl) {
-                syncFromGoogleCloud();
+                await syncFromGoogleCloud(true);
             }
         };
 
@@ -943,8 +1062,17 @@
                     state.patients = createInitialEmptyData();
                     saveLocalData();
                 }
+
+                // Ưu tiên link đã lưu trên trình duyệt; nếu chưa có thì tự động lấy link mặc định của khoa
                 const savedUrl = localStorage.getItem('woundcare_apps_script_url');
-                if (savedUrl) state.appsScriptUrl = savedUrl;
+                if (savedUrl && savedUrl.trim() !== '') {
+                    state.appsScriptUrl = savedUrl.trim();
+                } else if (DEFAULT_APPS_SCRIPT_URL && DEFAULT_APPS_SCRIPT_URL.trim() !== '') {
+                    state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL.trim();
+                    localStorage.setItem('woundcare_apps_script_url', state.appsScriptUrl);
+                } else {
+                    state.appsScriptUrl = '';
+                }
 
                 const savedDisp = localStorage.getItem('woundcare_display_mode');
                 if (savedDisp) state.displayMode = savedDisp;
@@ -1908,10 +2036,13 @@
             document.getElementById('br-grid-count-a').textContent = `${photosA.length} góc chụp`;
             const gridA = document.getElementById('br-grid-photos-a');
             gridA.className = `p-2.5 flex-1 grid ${photosA.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 overflow-y-auto max-h-[380px]`;
-            gridA.innerHTML = photosA.map(ph => `
-                <div class="relative rounded-lg overflow-hidden bg-black border border-slate-800 flex items-center justify-center min-h-[160px]">
-                    <img src="${ph.dataUrl}" alt="${ph.label}" class="w-full h-full object-contain">
+            gridA.innerHTML = photosA.map((ph, idx) => `
+                <div onclick="openBriefingLightbox('A', ${idx})" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 hover:border-sky-400 flex items-center justify-center min-h-[160px] cursor-zoom-in group">
+                    <img src="${ph.dataUrl}" alt="${ph.label}" class="w-full h-full object-contain group-hover:scale-[1.02] transition">
                     <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-slate-900/85 text-sky-300 text-[11px] font-bold">${ph.label}</span>
+                    <span class="absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-black/70 text-white opacity-80 group-hover:opacity-100 transition" title="Phóng to toàn màn hình & Vẽ chỉ đạo">
+                        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    </span>
                 </div>
             `).join('');
 
@@ -1919,12 +2050,16 @@
             document.getElementById('br-grid-count-b').textContent = `${photosB.length} góc chụp`;
             const gridB = document.getElementById('br-grid-photos-b');
             gridB.className = `p-2.5 flex-1 grid ${photosB.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 overflow-y-auto max-h-[380px]`;
-            gridB.innerHTML = photosB.map(ph => `
-                <div class="relative rounded-lg overflow-hidden bg-black border border-tealmed-900/60 flex items-center justify-center min-h-[160px]">
-                    <img src="${ph.dataUrl}" alt="${ph.label}" class="w-full h-full object-contain">
+            gridB.innerHTML = photosB.map((ph, idx) => `
+                <div onclick="openBriefingLightbox('B', ${idx})" class="relative rounded-lg overflow-hidden bg-black border border-tealmed-900/60 hover:border-tealmed-400 flex items-center justify-center min-h-[160px] cursor-zoom-in group">
+                    <img src="${ph.dataUrl}" alt="${ph.label}" class="w-full h-full object-contain group-hover:scale-[1.02] transition">
                     <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-tealmed-950/90 text-tealmed-300 text-[11px] font-bold">${ph.label}</span>
+                    <span class="absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-black/70 text-white opacity-80 group-hover:opacity-100 transition" title="Phóng to toàn màn hình & Vẽ chỉ đạo">
+                        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    </span>
                 </div>
             `).join('');
+            lucide.createIcons();
 
             // 2. Interactive Before/After Slider View
             const maxAngles = Math.max(photosA.length, photosB.length, 1);
@@ -2003,6 +2138,208 @@
             if (box && imgA && box.offsetWidth > 0) {
                 imgA.style.width = box.offsetWidth + 'px';
             }
+        }
+
+        // 11B. FULLSCREEN BRIEFING LIGHTBOX WITH LASER POINTER & SURGICAL DRAWING
+        function openCurrentSliderFullscreen() {
+            openBriefingLightbox('B', state.brAngleIdx);
+        }
+
+        function openBriefingLightbox(whichSide, photoIdx) {
+            const pt = state.briefingList[state.brSlideIdx];
+            if (!pt) return;
+            const ses = whichSide === 'A'
+                ? (pt.sessions[state.brSessionIdxA] || pt.sessions[0])
+                : (pt.sessions[state.brSessionIdxB] || pt.sessions[pt.sessions.length - 1]);
+            const photos = ses.photos || [];
+            const ph = photos[Math.min(photoIdx, photos.length - 1)] || photos[0];
+            if (!ph) return;
+
+            state.lbStrokes = [];
+            state.lbZoom = 1;
+            document.getElementById('lb-zoom-wrapper').style.transform = 'scale(1)';
+            document.getElementById('lb-zoom-label').textContent = '100%';
+            document.getElementById('lb-caption').textContent =
+                `${pt.name} (${pt.bed}) • Mốc ${whichSide}: ${ses.date} (${ses.milestone || 'Ngày thường'}) - ${ph.label}`;
+
+            const imgEl = document.getElementById('lb-image');
+            imgEl.onload = function () {
+                resizeLightboxCanvas();
+                redrawLightboxStrokes();
+            };
+            imgEl.src = ph.dataUrl;
+
+            openModal('briefing-lightbox-modal');
+            setLightboxTool('laser');
+            lucide.createIcons();
+        }
+
+        function closeBriefingLightbox() {
+            document.getElementById('lb-laser-dot').classList.add('hidden');
+            closeModal('briefing-lightbox-modal');
+        }
+
+        function setLightboxTool(tool) {
+            state.lbTool = tool;
+            const laserBtn = document.getElementById('lb-tool-laser');
+            const drawBtn = document.getElementById('lb-tool-draw');
+            const stage = document.getElementById('lb-stage');
+            const laserDot = document.getElementById('lb-laser-dot');
+
+            if (tool === 'laser') {
+                laserBtn.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-rose-600 text-white flex items-center gap-1 transition';
+                drawBtn.className = 'px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition';
+                stage.style.cursor = 'none';
+            } else {
+                drawBtn.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-amber-500 text-slate-950 flex items-center gap-1 transition';
+                laserBtn.className = 'px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition';
+                stage.style.cursor = 'crosshair';
+                laserDot.classList.add('hidden');
+            }
+        }
+
+        function setLightboxColor(hex) {
+            state.lbColor = hex;
+            setLightboxTool('draw');
+            document.querySelectorAll('.lb-color-btn').forEach(btn => {
+                if (btn.getAttribute('data-color') === hex) {
+                    btn.classList.add('ring-2', 'ring-white', 'scale-110');
+                    btn.classList.remove('opacity-75');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-white', 'scale-110');
+                    btn.classList.add('opacity-75');
+                }
+            });
+        }
+
+        function adjustLightboxZoom(delta) {
+            state.lbZoom = Math.max(0.75, Math.min(3, +(state.lbZoom + delta).toFixed(2)));
+            document.getElementById('lb-zoom-wrapper').style.transform = `scale(${state.lbZoom})`;
+            document.getElementById('lb-zoom-label').textContent = `${Math.round(state.lbZoom * 100)}%`;
+        }
+
+        function resetLightboxZoom() {
+            state.lbZoom = 1;
+            document.getElementById('lb-zoom-wrapper').style.transform = 'scale(1)';
+            document.getElementById('lb-zoom-label').textContent = '100%';
+        }
+
+        function resizeLightboxCanvas() {
+            const img = document.getElementById('lb-image');
+            const canvas = document.getElementById('lb-canvas');
+            if (!img || !canvas) return;
+            canvas.width = img.clientWidth || img.naturalWidth || 800;
+            canvas.height = img.clientHeight || img.naturalHeight || 600;
+        }
+
+        function redrawLightboxStrokes() {
+            const canvas = document.getElementById('lb-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            state.lbStrokes.forEach(stroke => {
+                if (!stroke.points || stroke.points.length === 0) return;
+                ctx.strokeStyle = stroke.color;
+                ctx.lineWidth = stroke.width || 4;
+                ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                ctx.shadowBlur = 3;
+                ctx.beginPath();
+                ctx.moveTo(stroke.points[0].x * canvas.width, stroke.points[0].y * canvas.height);
+                for (let i = 1; i < stroke.points.length; i++) {
+                    ctx.lineTo(stroke.points[i].x * canvas.width, stroke.points[i].y * canvas.height);
+                }
+                ctx.stroke();
+            });
+        }
+
+        function undoLightboxStroke() {
+            if (state.lbStrokes.length > 0) {
+                state.lbStrokes.pop();
+                redrawLightboxStrokes();
+            }
+        }
+
+        function clearLightboxCanvas() {
+            state.lbStrokes = [];
+            redrawLightboxStrokes();
+        }
+
+        function initLightboxAnnotationEvents() {
+            const stage = document.getElementById('lb-stage');
+            const canvas = document.getElementById('lb-canvas');
+            const laserDot = document.getElementById('lb-laser-dot');
+
+            function getNormalizedPos(clientX, clientY) {
+                const rect = canvas.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return null;
+                return {
+                    x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+                    y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+                };
+            }
+
+            // Pointer / Mouse move for Laser & Drawing
+            stage.addEventListener('pointermove', (e) => {
+                if (state.lbTool === 'laser') {
+                    laserDot.classList.remove('hidden');
+                    laserDot.style.left = e.clientX + 'px';
+                    laserDot.style.top = e.clientY + 'px';
+                } else if (state.lbTool === 'draw' && state.lbIsDrawing) {
+                    const pos = getNormalizedPos(e.clientX, e.clientY);
+                    if (pos && state.lbStrokes.length > 0) {
+                        state.lbStrokes[state.lbStrokes.length - 1].points.push(pos);
+                        redrawLightboxStrokes();
+                    }
+                }
+            });
+
+            stage.addEventListener('pointerleave', () => {
+                laserDot.classList.add('hidden');
+                state.lbIsDrawing = false;
+            });
+
+            stage.addEventListener('pointerdown', (e) => {
+                if (state.lbTool === 'laser') {
+                    laserDot.classList.remove('hidden');
+                    laserDot.style.left = e.clientX + 'px';
+                    laserDot.style.top = e.clientY + 'px';
+                } else if (state.lbTool === 'draw') {
+                    const pos = getNormalizedPos(e.clientX, e.clientY);
+                    if (pos) {
+                        state.lbIsDrawing = true;
+                        state.lbStrokes.push({
+                            color: state.lbColor,
+                            width: 4,
+                            points: [pos]
+                        });
+                        redrawLightboxStrokes();
+                    }
+                }
+            });
+
+            window.addEventListener('pointerup', () => {
+                state.lbIsDrawing = false;
+            });
+
+            window.addEventListener('resize', () => {
+                if (!document.getElementById('briefing-lightbox-modal').classList.contains('hidden')) {
+                    resizeLightboxCanvas();
+                    redrawLightboxStrokes();
+                }
+            });
+
+            // Keyboard ESC to close Lightbox or Briefing
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    const lb = document.getElementById('briefing-lightbox-modal');
+                    if (lb && !lb.classList.contains('hidden')) {
+                        closeBriefingLightbox();
+                    }
+                }
+            });
         }
 
         // 12. BACKUP EXPORT (PPTX & PDF PRINT)
@@ -2128,15 +2465,19 @@
         }
 
         function saveCloudUrl() {
-            const url = document.getElementById('apps-script-url-input').value.trim();
-            state.appsScriptUrl = url;
-            localStorage.setItem('woundcare_apps_script_url', url);
-            updateCloudStatusBadge();
-            if (url) {
+            const inputUrl = document.getElementById('apps-script-url-input').value.trim();
+            const finalUrl = inputUrl || DEFAULT_APPS_SCRIPT_URL.trim();
+            state.appsScriptUrl = finalUrl;
+            if (finalUrl) {
+                localStorage.setItem('woundcare_apps_script_url', finalUrl);
+                document.getElementById('apps-script-url-input').value = finalUrl;
+                updateCloudStatusBadge();
                 showToast('Đã lưu liên kết Google Drive Khoa!', 'success');
-                syncFromGoogleCloud();
+                syncFromGoogleCloud(false);
             } else {
-                showToast('Đã chuyển về chế độ lưu cục bộ trên thiết bị.', 'info');
+                localStorage.removeItem('woundcare_apps_script_url');
+                updateCloudStatusBadge();
+                showToast('Chưa có liên kết Google Drive mặc định, đang lưu cục bộ.', 'info');
             }
         }
 
@@ -2146,7 +2487,7 @@
                 return;
             }
             showToast('Đang đồng bộ và hợp nhất dữ liệu với Google Drive Khoa...', 'info');
-            await syncFromGoogleCloud();
+            await syncFromGoogleCloud(false);
             if (state.patients.length > 0) {
                 syncToGoogleCloud(state.patients[0], null, 'savePatient');
             }
@@ -2203,24 +2544,32 @@
                     });
                     const mergedSessions = Array.from(sesMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
                     map.set(cp.id, {
-                        ...cp,
                         ...lp,
-                        sessions: mergedSessions
+                        ...cp,
+                        sessions: mergedSessions,
+                        briefingDirective: cp.briefingDirective || lp.briefingDirective || ''
                     });
                 }
             });
+
             return Array.from(map.values());
         }
 
-        async function syncFromGoogleCloud() {
+        async function syncFromGoogleCloud(isSilent = false) {
             if (!state.appsScriptUrl) return;
             try {
-                const res = await fetch(state.appsScriptUrl);
+                // Thêm tham số thời gian để tránh trình duyệt lấy bản cache cũ khi F5
+                const separator = state.appsScriptUrl.includes('?') ? '&' : '?';
+                const fetchUrl = `${state.appsScriptUrl}${separator}_t=${Date.now()}`;
+                const res = await fetch(fetchUrl);
                 const cloudData = await res.json();
                 if (Array.isArray(cloudData)) {
                     state.patients = mergePatientLists(state.patients, cloudData);
                     saveLocalData();
                     renderAll();
+                    if (!isSilent) {
+                        showToast(`Đã đồng bộ ${state.patients.length} hồ sơ từ Google Drive Khoa.`, 'success');
+                    }
                 }
             } catch (err) {
                 console.warn('Cloud fetch skipped:', err);
@@ -2236,7 +2585,7 @@
             document.getElementById(id).classList.add('hidden');
         }
 
-        function confirmClearLocalData() {
+        async function confirmClearLocalData() {
             localStorage.removeItem('woundcare_th_v2');
             localStorage.removeItem('woundcare_th_prod_v1');
             state.patients = [];
@@ -2244,7 +2593,10 @@
             closeModal('reset-modal');
             closeModal('cloud-settings-modal');
             renderAll();
-            showToast('Đã làm sạch toàn bộ dữ liệu tạm trên trình duyệt!', 'success');
+            showToast('Đã làm sạch dữ liệu tạm! Đang tải lại dữ liệu từ Google Drive Khoa...', 'info');
+            if (state.appsScriptUrl) {
+                await syncFromGoogleCloud(false);
+            }
         }
 
         function showToast(msg, type = 'info') {
