@@ -284,7 +284,10 @@
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">1. Hình ảnh vết thương (Bắt buộc) *</label>
-                        <span class="text-[11px] font-semibold text-tealmed-700">Tự động nén &lt;1MB</span>
+                        <button type="button" id="auto-eye-mask-toggle" onclick="toggleAutoEyeMaskSetting()" class="px-2.5 py-1 rounded-lg bg-tealmed-50 border border-tealmed-300 text-tealmed-800 text-[11px] font-bold flex items-center gap-1 transition">
+                            <i data-lucide="eye-off" class="w-3 h-3"></i>
+                            <span id="auto-eye-mask-label">Tự động che mắt: BẬT</span>
+                        </button>
                     </div>
                     <div id="upd-photos-grid" class="grid grid-cols-2 gap-2.5">
                         <!-- Populated by JS -->
@@ -1038,6 +1041,7 @@
             lbStrokes: [],
 
             // Privacy redaction state
+            autoEyeMaskEnabled: true,
             prPhotoIdx: -1,
             prMode: 'blur',
             prBrushSize: 48,
@@ -1123,11 +1127,66 @@
         // =====================================================================
         // 7. IMAGE COMPRESSION (< 1MB) & MULTI-ANGLE CAPTURE (iOS/Android Safe)
         // =====================================================================
+        async function detectAndApplyEyeBar(canvas, ctx, width, height) {
+            if (!state.autoEyeMaskEnabled) return false;
+            try {
+                if ('FaceDetector' in window) {
+                    const detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 3 });
+                    const faces = await detector.detect(canvas);
+                    if (!faces || faces.length === 0) return false;
+
+                    let maskedAny = false;
+                    faces.forEach(face => {
+                        const box = face.boundingBox;
+                        if (!box || box.width < 20 || box.height < 20) return;
+
+                        // Tìm tọa độ 2 mắt từ landmarks nếu có, hoặc ước lượng chuẩn tỷ lệ giải phẫu vùng mắt (28% - 46% từ đỉnh trán)
+                        let leftEye = null;
+                        let rightEye = null;
+                        if (Array.isArray(face.landmarks)) {
+                            face.landmarks.forEach(lm => {
+                                if (lm.type === 'eye' && lm.locations && lm.locations[0]) {
+                                    if (!leftEye) leftEye = lm.locations[0];
+                                    else rightEye = lm.locations[0];
+                                }
+                            });
+                        }
+
+                        ctx.save();
+                        ctx.fillStyle = '#090d16';
+                        if (leftEye && rightEye) {
+                            const midX = (leftEye.x + rightEye.x) / 2;
+                            const midY = (leftEye.y + rightEye.y) / 2;
+                            const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
+                            const barW = Math.max(box.width * 0.88, Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y) * 2.1);
+                            const barH = Math.max(14, box.height * 0.16);
+
+                            ctx.translate(midX, midY);
+                            ctx.rotate(angle);
+                            ctx.fillRect(-barW / 2, -barH / 2, barW, barH);
+                        } else {
+                            const barX = box.x + box.width * 0.08;
+                            const barY = box.y + box.height * 0.27;
+                            const barW = box.width * 0.84;
+                            const barH = Math.max(14, box.height * 0.16);
+                            ctx.fillRect(barX, barY, barW, barH);
+                        }
+                        ctx.restore();
+                        maskedAny = true;
+                    });
+                    return maskedAny;
+                }
+            } catch (e) {
+                console.warn('Auto eye detection skipped:', e);
+            }
+            return false;
+        }
+
         function compressImageFile(file) {
             return new Promise((resolve, reject) => {
                 const objectUrl = URL.createObjectURL(file);
                 const img = new Image();
-                img.onload = function () {
+                img.onload = async function () {
                     try {
                         const isHigh = state.compressionPreset === 'high';
                         const maxDim = isHigh ? 1600 : 1280;
@@ -1151,15 +1210,28 @@
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, w, h);
 
-                        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-                        // Ensure strictly under 1MB (~1,000,000 bytes base64)
-                        if (dataUrl.length > 1300000) {
-                            dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+                        // Lưu bản gốc chưa che mắt để bác sĩ có thể khôi phục 1 chạm nếu ca đó mổ ở mắt
+                        let rawDataUrl = canvas.toDataURL('image/jpeg', quality);
+                        if (rawDataUrl.length > 1300000) {
+                            rawDataUrl = canvas.toDataURL('image/jpeg', 0.65);
                         }
-                        const approxKB = Math.round((dataUrl.length * 0.75) / 1024);
+
+                        // Tự động nhận diện khuôn mặt & che vùng mắt nếu đang bật
+                        const eyeMasked = await detectAndApplyEyeBar(canvas, ctx, w, h);
+                        let finalDataUrl = rawDataUrl;
+                        if (eyeMasked) {
+                            finalDataUrl = canvas.toDataURL('image/jpeg', quality);
+                            if (finalDataUrl.length > 1300000) {
+                                finalDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+                            }
+                        }
+
+                        const approxKB = Math.round((finalDataUrl.length * 0.75) / 1024);
                         URL.revokeObjectURL(objectUrl);
                         resolve({
-                            dataUrl,
+                            dataUrl: finalDataUrl,
+                            rawDataUrl: rawDataUrl,
+                            eyeMasked: eyeMasked,
                             sizeText: `${approxKB} KB`
                         });
                     } catch (err) {
@@ -1703,9 +1775,79 @@
             });
 
             renderTempPhotosGrid();
+            updateAutoEyeMaskToggleUI();
             updateSubmitButtonLabel();
             openModal('update-modal');
             if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function updateAutoEyeMaskToggleUI() {
+            const btn = document.getElementById('auto-eye-mask-toggle');
+            const lbl = document.getElementById('auto-eye-mask-label');
+            if (!btn || !lbl) return;
+            if (state.autoEyeMaskEnabled) {
+                btn.className = 'px-2.5 py-1 rounded-lg bg-tealmed-50 border border-tealmed-300 text-tealmed-800 text-[11px] font-bold flex items-center gap-1 transition';
+                lbl.textContent = 'Tự động che mắt: BẬT';
+            } else {
+                btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-600 text-[11px] font-semibold flex items-center gap-1 transition';
+                lbl.textContent = 'Tự động che mắt: TẮT (Ca mổ mắt)';
+            }
+        }
+
+        async function toggleAutoEyeMaskSetting() {
+            state.autoEyeMaskEnabled = !state.autoEyeMaskEnabled;
+            updateAutoEyeMaskToggleUI();
+
+            // Cập nhật lại ngay các ảnh đã chụp trong phiên hiện tại (bật/tắt che mắt tức thì)
+            if (state.tempPhotos.length > 0) {
+                for (let i = 0; i < state.tempPhotos.length; i++) {
+                    const ph = state.tempPhotos[i];
+                    if (!ph.rawDataUrl) continue;
+                    if (!state.autoEyeMaskEnabled) {
+                        ph.dataUrl = ph.rawDataUrl;
+                        ph.eyeMasked = false;
+                    } else {
+                        await reapplyAutoEyeMaskOnTempPhoto(i);
+                    }
+                }
+                renderTempPhotosGrid();
+            }
+            showToast(
+                state.autoEyeMaskEnabled
+                    ? 'Đã bật tự động nhận diện & che vùng mắt.'
+                    : 'Đã tắt che mắt tự động (giữ nguyên vùng mắt cho ca phẫu thuật mắt).',
+                'info'
+            );
+        }
+
+        function reapplyAutoEyeMaskOnTempPhoto(idx) {
+            return new Promise((resolve) => {
+                const ph = state.tempPhotos[idx];
+                if (!ph || !ph.rawDataUrl) return resolve();
+                const img = new Image();
+                img.onload = async function () {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    const masked = await detectAndApplyEyeBar(canvas, ctx, img.width, img.height);
+                    ph.dataUrl = masked ? canvas.toDataURL('image/jpeg', 0.82) : ph.rawDataUrl;
+                    ph.eyeMasked = masked;
+                    resolve();
+                };
+                img.onerror = () => resolve();
+                img.src = ph.rawDataUrl;
+            });
+        }
+
+        function restoreOriginalUnmaskedPhoto(idx) {
+            const ph = state.tempPhotos[idx];
+            if (!ph || !ph.rawDataUrl) return;
+            ph.dataUrl = ph.rawDataUrl;
+            ph.eyeMasked = false;
+            renderTempPhotosGrid();
+            showToast('Đã bỏ che mặt, khôi phục nguyên bản vùng mắt!', 'info');
         }
 
         function renderTempPhotosGrid() {
@@ -1713,17 +1855,22 @@
             let html = state.tempPhotos.map((ph, idx) => `
                 <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 aspect-4/3 group">
                     <img src="${ph.dataUrl}" alt="Góc ${idx + 1}" class="w-full h-full object-cover">
-                    <div class="absolute top-1.5 left-1.5 flex items-center gap-1">
+                    <div class="absolute top-1.5 left-1.5 flex flex-wrap items-center gap-1 max-w-[80%]">
                         <button type="button" onclick="openPrivacyRedactionModal(${idx})" class="px-2 py-1 rounded-lg bg-slate-900/85 hover:bg-tealmed-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs transition">
                             <i data-lucide="eye-off" class="w-3 h-3"></i>
-                            <span>Che mặt</span>
+                            <span>Che thủ công</span>
                         </button>
+                        ${ph.eyeMasked ? `
+                            <button type="button" onclick="restoreOriginalUnmaskedPhoto(${idx})" class="px-2 py-1 rounded-lg bg-amber-500/95 hover:bg-amber-600 text-slate-950 text-[10px] font-extrabold shadow-xs transition" title="Bỏ che mắt nếu ca mổ ở vùng mắt">
+                                Bỏ che mắt
+                            </button>
+                        ` : ''}
                     </div>
                     <button type="button" onclick="removeTempPhoto(${idx})" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xs">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
                     <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10px] text-white bg-black/65 px-2 py-0.5 rounded-md">
-                        <span>Góc ${idx + 1}</span>
+                        <span>Góc ${idx + 1}${ph.eyeMasked ? ' • Đã che mắt' : ''}</span>
                         <span class="text-tealmed-300 font-bold">${ph.sizeText}</span>
                     </div>
                 </div>
@@ -1772,15 +1919,19 @@
             showToast(`Đang xử lý & nén ${toProcess.length} ảnh...`, 'info');
 
             let addedCount = 0;
+            let autoMaskedCount = 0;
             for (const file of toProcess) {
                 try {
                     const compressed = await compressImageFile(file);
                     state.tempPhotos.push({
                         label: `Góc ${state.tempPhotos.length + 1}`,
                         sizeText: compressed.sizeText,
-                        dataUrl: compressed.dataUrl
+                        dataUrl: compressed.dataUrl,
+                        rawDataUrl: compressed.rawDataUrl,
+                        eyeMasked: compressed.eyeMasked
                     });
                     addedCount++;
+                    if (compressed.eyeMasked) autoMaskedCount++;
                 } catch (err) {
                     console.error('Lỗi xử lý ảnh:', err);
                     showToast('Không đọc được định dạng ảnh này, vui lòng thử chụp lại!', 'error');
@@ -1800,7 +1951,8 @@
             }
 
             if (addedCount > 0) {
-                showToast(`Đã nhận ${addedCount} ảnh (<1MB). Bấm "Lưu cập nhật ngay" bên dưới để hoàn tất!`, 'success');
+                const maskNote = autoMaskedCount > 0 ? ` (Đã tự động che mắt ${autoMaskedCount} ảnh)` : '';
+                showToast(`Đã nhận ${addedCount} ảnh (<1MB)${maskNote}. Bấm "Lưu cập nhật ngay" để hoàn tất!`, 'success');
             }
         }
 
@@ -1933,6 +2085,14 @@
         }
 
         function resetPrivacyCanvas() {
+            if (state.prPhotoIdx >= 0 && state.tempPhotos[state.prPhotoIdx] && state.tempPhotos[state.prPhotoIdx].rawDataUrl) {
+                const canvas = document.getElementById('pr-canvas');
+                const ctx = canvas.getContext('2d');
+                const origImg = new Image();
+                origImg.onload = () => ctx.drawImage(origImg, 0, 0);
+                origImg.src = state.tempPhotos[state.prPhotoIdx].rawDataUrl;
+                return;
+            }
             if (!state.prSourceImg) return;
             const canvas = document.getElementById('pr-canvas');
             const ctx = canvas.getContext('2d');
