@@ -1077,9 +1077,9 @@
         function markIdAsDeleted(id, extraUrl = '') {
             if (!id) return;
             const tokens = [id];
-            if (typeof extraUrl === 'string' && extraUrl.includes('googleusercontent.com/d/')) {
-                const fileId = extraUrl.split('/d/')[1]?.split(/[/?#]/)[0];
-                if (fileId) tokens.push('drivefile:' + fileId);
+            const fileId = extractGoogleDriveFileId(extraUrl);
+            if (fileId) {
+                tokens.push('drivefile:' + fileId);
             }
             tokens.forEach(tok => {
                 if (!state.deletedIds.includes(tok)) {
@@ -1090,6 +1090,50 @@
                 localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds.slice(-500)));
             } catch (e) {}
         }
+
+        // =====================================================================
+        // 2B. CHUẨN HÓA & TỰ ĐỘNG DỰ PHÒNG LINK ẢNH GOOGLE DRIVE TRÊN MỌI THIẾT BỊ
+        // =====================================================================
+        function extractGoogleDriveFileId(url) {
+            if (!url || typeof url !== 'string' || url.startsWith('data:')) return '';
+            const patterns = [
+                /googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/,
+                /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/,
+                /drive\.google\.com\/thumbnail\?id=([a-zA-Z0-9_-]+)/,
+                /[?&]id=([a-zA-Z0-9_-]+)/
+            ];
+            for (const rx of patterns) {
+                const m = url.match(rx);
+                if (m && m[1]) return m[1];
+            }
+            return '';
+        }
+
+        function normalizeDriveImageUrl(url) {
+            const fileId = extractGoogleDriveFileId(url);
+            if (!fileId) return url || '';
+            // Định dạng thumbnail độ phân giải cao (w1200) tải nhanh và ít bị chặn CORS/Cookie trên Safari & Chrome di động
+            return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
+        }
+
+        window.handleDriveImgError = function(imgEl) {
+            if (!imgEl) return;
+            const rawSrc = imgEl.getAttribute('data-orig-src') || imgEl.src || '';
+            const fileId = extractGoogleDriveFileId(rawSrc);
+            if (!fileId) return;
+
+            const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
+            const fallbacks = [
+                `https://lh3.googleusercontent.com/d/${fileId}=w1200`,
+                `https://drive.google.com/uc?export=view&id=${fileId}`,
+                `https://lh3.googleusercontent.com/d/${fileId}`
+            ];
+
+            if (step < fallbacks.length) {
+                imgEl.setAttribute('data-fallback-step', String(step + 1));
+                imgEl.src = fallbacks[step];
+            }
+        };
 
         // =====================================================================
         // 3. HỢP NHẤT DỮ LIỆU THÔNG MINH GIỮA CÁC THIẾT BỊ
@@ -1603,7 +1647,8 @@
             grid.innerHTML = list.map(pt => {
                 const sessions = pt.sessions || [];
                 const latest = sessions.length > 0 ? sessions[sessions.length - 1] : null;
-                const latestPhoto = latest && latest.photos && latest.photos.length > 0 ? latest.photos[0].dataUrl : '';
+                const rawLatestPhoto = latest && latest.photos && latest.photos.length > 0 ? latest.photos[0].dataUrl : '';
+                const latestPhoto = normalizeDriveImageUrl(rawLatestPhoto);
                 const photoCount = sessions.reduce((acc, s) => acc + (s.photos ? s.photos.length : 0), 0);
                 const isOverdue = pt.status !== 'discharged' && (!latest || (now - (latest.timestamp || 0)) > threshold48h);
                 const isMyPatient = pt.doctorId === state.currentDoctorId;
@@ -1613,7 +1658,7 @@
                         <!-- Image Header -->
                         <div onclick="openPatientDetail('${pt.id}')" class="relative h-48 bg-slate-900 cursor-pointer group overflow-hidden">
                             ${latestPhoto
-                                ? `<img src="${latestPhoto}" alt="${escapeHtml(pt.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
+                                ? `<img src="${latestPhoto}" data-orig-src="${escapeHtml(rawLatestPhoto)}" onerror="handleDriveImgError(this)" alt="${escapeHtml(pt.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
                                 : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5">
                                         <i data-lucide="image-off" class="w-8 h-8 opacity-60"></i>
                                         <span class="text-xs font-medium">Chưa có ảnh vết thương</span>
@@ -2064,15 +2109,17 @@
                             ${ses.note ? `<p class="text-xs sm:text-sm text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200/70">${escapeHtml(ses.note)}</p>` : ''}
 
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-                                ${(ses.photos || []).map((ph, idx) => `
+                                ${(ses.photos || []).map((ph, idx) => {
+                                    const safePhotoUrl = normalizeDriveImageUrl(ph.dataUrl);
+                                    return `
                                     <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square group">
-                                        <img src="${ph.dataUrl}" onclick="openBriefingLightbox('${ph.dataUrl}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} - Góc ${idx + 1}')" class="w-full h-full object-cover cursor-zoom-in">
+                                        <img src="${safePhotoUrl}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" onclick="openBriefingLightbox('${safePhotoUrl}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} - Góc ${idx + 1}')" class="w-full h-full object-cover cursor-zoom-in">
                                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">Góc ${idx + 1}</span>
                                         <button type="button" onclick="deletePhotoFromSession('${patient.id}', '${ses.id}', '${ph.id}')" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/95 hover:bg-rose-700 text-white flex items-center justify-center shadow-sm transition" title="Xóa ảnh chụp nhầm (Xóa cả trên Google Drive)">
                                             <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                         </button>
                                     </div>
-                                `).join('')}
+                                `;}).join('')}
                             </div>
                         </div>
                     `;
@@ -2534,24 +2581,28 @@
             document.getElementById('br-grid-count-a').textContent = `${photosA.length} góc`;
             document.getElementById('br-grid-photos-a').className = `p-2.5 grid ${photosA.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 flex-1 items-center`;
             document.getElementById('br-grid-photos-a').innerHTML = photosA.length > 0
-                ? photosA.map((ph, idx) => `
-                    <div onclick="openBriefingLightbox('${ph.dataUrl}', '${escapeHtml(pt.name)} • Mốc A (${escapeHtml(sesA.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
-                        <img src="${ph.dataUrl}" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
+                ? photosA.map((ph, idx) => {
+                    const urlA = normalizeDriveImageUrl(ph.dataUrl);
+                    return `
+                    <div onclick="openBriefingLightbox('${urlA}', '${escapeHtml(pt.name)} • Mốc A (${escapeHtml(sesA.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
+                        <img src="${urlA}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 text-sky-300 text-[10px] font-bold">Góc ${idx + 1} • Phóng to</span>
                     </div>
-                `).join('')
+                `;}).join('')
                 : '<p class="text-xs text-slate-500 text-center py-12">Không có hình ảnh</p>';
 
             document.getElementById('br-grid-label-b').textContent = sesB ? `Mốc B: ${sesB.date}` : 'Mốc B';
             document.getElementById('br-grid-count-b').textContent = `${photosB.length} góc`;
             document.getElementById('br-grid-photos-b').className = `p-2.5 grid ${photosB.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 flex-1 items-center`;
             document.getElementById('br-grid-photos-b').innerHTML = photosB.length > 0
-                ? photosB.map((ph, idx) => `
-                    <div onclick="openBriefingLightbox('${ph.dataUrl}', '${escapeHtml(pt.name)} • Mốc B (${escapeHtml(sesB.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
-                        <img src="${ph.dataUrl}" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
+                ? photosB.map((ph, idx) => {
+                    const urlB = normalizeDriveImageUrl(ph.dataUrl);
+                    return `
+                    <div onclick="openBriefingLightbox('${urlB}', '${escapeHtml(pt.name)} • Mốc B (${escapeHtml(sesB.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
+                        <img src="${urlB}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 text-tealmed-300 text-[10px] font-bold">Góc ${idx + 1} • Phóng to</span>
                     </div>
-                `).join('')
+                `;}).join('')
                 : '<p class="text-xs text-slate-500 text-center py-12">Không có hình ảnh</p>';
 
             const maxAngles = Math.max(photosA.length, photosB.length, 1);
@@ -2568,11 +2619,19 @@
                 angleTabs.innerHTML = '';
             }
 
-            const imgASrc = (photosA[state.brAngleIndex] || photosA[0] || {}).dataUrl || '';
-            const imgBSrc = (photosB[state.brAngleIndex] || photosB[0] || {}).dataUrl || imgASrc;
+            const rawImgASrc = (photosA[state.brAngleIndex] || photosA[0] || {}).dataUrl || '';
+            const rawImgBSrc = (photosB[state.brAngleIndex] || photosB[0] || {}).dataUrl || rawImgASrc;
+            const imgASrc = normalizeDriveImageUrl(rawImgASrc);
+            const imgBSrc = normalizeDriveImageUrl(rawImgBSrc);
 
             const imgAEl = document.getElementById('ba-img-a');
             const imgBEl = document.getElementById('ba-img-b');
+            imgAEl.setAttribute('data-orig-src', rawImgASrc);
+            imgAEl.setAttribute('data-fallback-step', '0');
+            imgAEl.onerror = function() { handleDriveImgError(this); };
+            imgBEl.setAttribute('data-orig-src', rawImgBSrc);
+            imgBEl.setAttribute('data-fallback-step', '0');
+            imgBEl.onerror = function() { handleDriveImgError(this); };
             imgAEl.src = imgASrc;
             imgBEl.src = imgBSrc;
             document.getElementById('ba-badge-a').textContent = sesA ? `Mốc A (${sesA.date})` : 'Mốc A';
@@ -2675,12 +2734,15 @@
             document.getElementById('lb-zoom-wrapper').style.transform = 'scale(1)';
             document.getElementById('lb-zoom-label').textContent = '100%';
 
+            img.setAttribute('data-orig-src', src);
+            img.setAttribute('data-fallback-step', '0');
+            img.onerror = function() { handleDriveImgError(this); };
             img.onload = () => {
                 canvas.width = img.naturalWidth || 1200;
                 canvas.height = img.naturalHeight || 900;
                 redrawLightboxCanvas();
             };
-            img.src = src;
+            img.src = normalizeDriveImageUrl(src);
             setLightboxTool('laser');
             openModal('briefing-lightbox-modal');
             refreshIcons();
