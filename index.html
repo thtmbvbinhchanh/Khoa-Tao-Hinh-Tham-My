@@ -968,10 +968,10 @@
     <!-- ===================================================================== -->
     <script>
         // =====================================================================
-        // 1. CẤU HÌNH MẶC ĐỊNH KHOA & DANH SÁCH 6 BÁC SĨ (QUYỀN NGANG NHAU)
+        // 1. CẤU HÌNH HỆ THỐNG, DANH SÁCH 6 BÁC SĨ (QUYỀN NGANG NHAU) & STATE
         // =====================================================================
-        const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz1IAGiKilnxjrOfjbeVKzQM5cFfSFFeuwimsG5H4bkS4ucG07NQb2KeStOgATH3DiHFA/exec";
-        const DEPT_DELETE_PASSWORD = "thtm@2025";
+        const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz1IAGiKilnxjrOfjbeVKzQM5cFfSFFeuwimsG5H4bkS4ucG07NQb2KeStOgATH3DiHFA/exec';
+        const DEPT_DELETE_PASSWORD = 'thtm@2025';
 
         const DOCTORS = [
             { id: 'bs-loc', name: 'BS Lộc' },
@@ -982,35 +982,35 @@
             { id: 'bs-kim', name: 'BS Kim' }
         ];
 
-        function safeLoadDeletedIds() {
+        function safeJsonParse(raw, fallback) {
             try {
-                const raw = localStorage.getItem('wc_deleted_ids');
-                const arr = raw ? JSON.parse(raw) : [];
-                return Array.isArray(arr) ? arr : [];
+                if (!raw) return fallback;
+                const parsed = JSON.parse(raw);
+                return parsed !== null && parsed !== undefined ? parsed : fallback;
             } catch (e) {
-                return [];
+                return fallback;
             }
         }
 
         const state = {
             currentDoctorId: localStorage.getItem('wc_doctor_id') || 'bs-loc',
+            activeTab: 'mine',
+            filterDoctorId: null,
+            filterOverdue: false,
+            patients: [],
+            deletedIds: safeJsonParse(localStorage.getItem('wc_deleted_ids'), []),
             appsScriptUrl: localStorage.getItem('wc_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
             displayMode: localStorage.getItem('wc_display_mode') || 'auto',
             compressionPreset: localStorage.getItem('wc_comp_preset') || 'standard',
             autoEyeMask: localStorage.getItem('wc_auto_eye_mask') !== 'false',
             autoSaveToPhone: localStorage.getItem('wc_auto_save_phone') !== 'false',
-            activeTab: 'mine',
-            filterDoctorId: null,
-            filterOverdue: false,
-            patients: [],
-            deletedIds: safeLoadDeletedIds(),
             lastMutationTime: 0,
+            detailPatientId: null,
             npPhotos: [],
             updPhotos: [],
             updMilestone: 'Ngày thường',
             updStatuses: [],
             updMethods: [],
-            detailPatientId: null,
             brSlides: [],
             brCurrentIndex: 0,
             brSessionAId: null,
@@ -1019,20 +1019,34 @@
             brAngleIndex: 0
         };
 
+        function markIdAsDeleted(id, extraUrl = '') {
+            if (id && !state.deletedIds.includes(id)) {
+                state.deletedIds.push(id);
+            }
+            const fileId = extractGoogleDriveFileId(extraUrl);
+            if (fileId) {
+                const driveToken = 'drivefile:' + fileId;
+                if (!state.deletedIds.includes(driveToken)) {
+                    state.deletedIds.push(driveToken);
+                }
+            }
+            if (state.deletedIds.length > 500) {
+                state.deletedIds = state.deletedIds.slice(-500);
+            }
+            localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds));
+        }
+
         // =====================================================================
-        // 2. BỘ NHỚ DUNG LƯỢNG LỚN TRÊN THIẾT BỊ (INDEXEDDB)
+        // 2. LƯU TRỮ CỤC BỘ INDEXEDDB (KHÔNG GIỚI HẠN DUNG LƯỢNG)
         // =====================================================================
         function openWoundCareIDB() {
             return new Promise((resolve, reject) => {
-                if (!window.indexedDB) {
-                    reject(new Error('IndexedDB not supported'));
-                    return;
-                }
-                const req = indexedDB.open('WoundCareKhoaDB', 1);
+                if (!window.indexedDB) return reject(new Error('IndexedDB unsupported'));
+                const req = indexedDB.open('WoundCareKhoaTH_DB', 1);
                 req.onupgradeneeded = (e) => {
                     const db = e.target.result;
-                    if (!db.objectStoreNames.contains('kv')) {
-                        db.createObjectStore('kv');
+                    if (!db.objectStoreNames.contains('patients_store')) {
+                        db.createObjectStore('patients_store');
                     }
                 };
                 req.onsuccess = () => resolve(req.result);
@@ -1043,57 +1057,58 @@
         async function loadLocalData() {
             try {
                 const db = await openWoundCareIDB();
-                const data = await new Promise((resolve) => {
-                    const tx = db.transaction('kv', 'readonly');
-                    const store = tx.objectStore('kv');
-                    const getReq = store.get('patients');
-                    getReq.onsuccess = () => resolve(getReq.result || []);
-                    getReq.onerror = () => resolve([]);
+                const data = await new Promise((resolve, reject) => {
+                    const tx = db.transaction('patients_store', 'readonly');
+                    const req = tx.objectStore('patients_store').get('all_patients');
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
                 });
-                if (Array.isArray(data)) {
+                if (Array.isArray(data) && data.length > 0) {
                     const delSet = new Set(state.deletedIds || []);
-                    state.patients = data.filter(p => p && !delSet.has(p.id));
+                    state.patients = data.filter(p => p && p.id && !delSet.has(p.id));
+                    return;
                 }
-            } catch (e) {
-                console.warn('IndexedDB load warning:', e);
+            } catch (e) {}
+
+            const fallback = safeJsonParse(localStorage.getItem('wc_patients_backup'), []);
+            if (Array.isArray(fallback)) {
+                const delSet = new Set(state.deletedIds || []);
+                state.patients = fallback.filter(p => p && p.id && !delSet.has(p.id));
             }
         }
 
         async function saveLocalData() {
             try {
                 const db = await openWoundCareIDB();
-                await new Promise((resolve) => {
-                    const tx = db.transaction('kv', 'readwrite');
-                    const store = tx.objectStore('kv');
-                    store.put(state.patients, 'patients');
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction('patients_store', 'readwrite');
+                    tx.objectStore('patients_store').put(state.patients, 'all_patients');
                     tx.oncomplete = () => resolve();
-                    tx.onerror = () => resolve();
+                    tx.onerror = () => reject(tx.error);
                 });
-            } catch (e) {
-                console.warn('IndexedDB save warning:', e);
-            }
-        }
+            } catch (e) {}
 
-        function markIdAsDeleted(id, extraUrl = '') {
-            if (!id) return;
-            const tokens = [id];
-            const fileId = extractGoogleDriveFileId(extraUrl);
-            if (fileId) {
-                tokens.push('drivefile:' + fileId);
-            }
-            tokens.forEach(tok => {
-                if (!state.deletedIds.includes(tok)) {
-                    state.deletedIds.push(tok);
-                }
-            });
             try {
-                localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds.slice(-500)));
+                const lightBackup = state.patients.map(p => ({
+                    ...p,
+                    sessions: (p.sessions || []).map(s => ({
+                        ...s,
+                        photos: (s.photos || []).map(ph => ({
+                            id: ph.id,
+                            dataUrl: ph.dataUrl
+                        }))
+                    }))
+                }));
+                localStorage.setItem('wc_patients_backup', JSON.stringify(lightBackup));
             } catch (e) {}
         }
 
         // =====================================================================
-        // 2B. CHUẨN HÓA & TỰ ĐỘNG DỰ PHÒNG LINK ẢNH GOOGLE DRIVE TRÊN MỌI THIẾT BỊ
+        // 2B. CHUẨN HÓA & TẢI ẢNH GOOGLE DRIVE QUA CỔNG KHOA (CHỐNG CHẶN SAFARI)
         // =====================================================================
+        const drivePhotoDataCache = new Map();
+        const drivePhotoPending = new Map();
+
         function extractGoogleDriveFileId(url) {
             if (!url || typeof url !== 'string' || url.startsWith('data:')) return '';
             const patterns = [
@@ -1110,10 +1125,64 @@
         }
 
         function normalizeDriveImageUrl(url) {
+            if (!url) return '';
+            if (url.startsWith('data:')) return url;
             const fileId = extractGoogleDriveFileId(url);
-            if (!fileId) return url || '';
-            // Định dạng thumbnail độ phân giải cao (w1200) tải nhanh và ít bị chặn CORS/Cookie trên Safari & Chrome di động
+            if (!fileId) return url;
+            if (drivePhotoDataCache.has(fileId)) {
+                return drivePhotoDataCache.get(fileId);
+            }
+            // Kích hoạt tải ngầm qua Apps Script Khoa để vượt rào chặn hotlink của Safari/Chrome
+            fetchDrivePhotoViaScript(fileId);
             return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
+        }
+
+        async function fetchDrivePhotoViaScript(fileId) {
+            if (!fileId || !state.appsScriptUrl) return '';
+            if (drivePhotoDataCache.has(fileId)) return drivePhotoDataCache.get(fileId);
+            if (drivePhotoPending.has(fileId)) return drivePhotoPending.get(fileId);
+
+            const task = (async () => {
+                try {
+                    const res = await fetchCloudViaJsonp(state.appsScriptUrl, {
+                        op: 'getPhoto',
+                        fileId: fileId
+                    });
+                    if (res && res.dataUrl && res.dataUrl.startsWith('data:image')) {
+                        drivePhotoDataCache.set(fileId, res.dataUrl);
+                        // Cập nhật ngay tất cả thẻ <img> đang chờ ảnh này trên màn hình
+                        document.querySelectorAll(`img[data-drive-id="${fileId}"]`).forEach(el => {
+                            el.src = res.dataUrl;
+                        });
+                        // Lưu cache vào dữ liệu cục bộ để lần sau mở tức thì không cần tải lại
+                        let updatedCache = false;
+                        state.patients.forEach(pt => {
+                            (pt.sessions || []).forEach(s => {
+                                (s.photos || []).forEach(ph => {
+                                    if (extractGoogleDriveFileId(ph.dataUrl) === fileId) {
+                                        ph.cachedDataUrl = res.dataUrl;
+                                        updatedCache = true;
+                                    }
+                                });
+                            });
+                        });
+                        if (updatedCache) saveLocalData();
+                        return res.dataUrl;
+                    }
+                } catch (e) {}
+                return '';
+            })();
+
+            drivePhotoPending.set(fileId, task);
+            const result = await task;
+            drivePhotoPending.delete(fileId);
+            return result;
+        }
+
+        function getPhotoDisplaySrc(ph) {
+            if (!ph) return '';
+            if (ph.cachedDataUrl && ph.cachedDataUrl.startsWith('data:image')) return ph.cachedDataUrl;
+            return normalizeDriveImageUrl(ph.dataUrl);
         }
 
         window.handleDriveImgError = function(imgEl) {
@@ -1122,11 +1191,19 @@
             const fileId = extractGoogleDriveFileId(rawSrc);
             if (!fileId) return;
 
+            if (drivePhotoDataCache.has(fileId)) {
+                imgEl.src = drivePhotoDataCache.get(fileId);
+                return;
+            }
+
+            fetchDrivePhotoViaScript(fileId).then(dataUrl => {
+                if (dataUrl) imgEl.src = dataUrl;
+            });
+
             const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
             const fallbacks = [
                 `https://lh3.googleusercontent.com/d/${fileId}=w1200`,
-                `https://drive.google.com/uc?export=view&id=${fileId}`,
-                `https://lh3.googleusercontent.com/d/${fileId}`
+                `https://drive.google.com/uc?export=view&id=${fileId}`
             ];
 
             if (step < fallbacks.length) {
@@ -1168,7 +1245,16 @@
                     const existing = map.get(inc.id);
                     const sesMap = new Map();
                     (existing.sessions || []).forEach(s => sesMap.set(s.id, s));
-                    (inc.sessions || []).forEach(s => sesMap.set(s.id, s));
+                    (inc.sessions || []).forEach(s => {
+                        const oldSes = sesMap.get(s.id);
+                        if (oldSes && Array.isArray(oldSes.photos) && Array.isArray(s.photos)) {
+                            s.photos = s.photos.map(ph => {
+                                const oldPh = oldSes.photos.find(op => op.id === ph.id);
+                                return oldPh && oldPh.cachedDataUrl ? { ...ph, cachedDataUrl: oldPh.cachedDataUrl } : ph;
+                            });
+                        }
+                        sesMap.set(s.id, s);
+                    });
                     const mergedSessions = Array.from(sesMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 
                     const incNewer = (inc.updatedAt || 0) >= (existing.updatedAt || 0);
@@ -1647,8 +1733,10 @@
             grid.innerHTML = list.map(pt => {
                 const sessions = pt.sessions || [];
                 const latest = sessions.length > 0 ? sessions[sessions.length - 1] : null;
-                const rawLatestPhoto = latest && latest.photos && latest.photos.length > 0 ? latest.photos[0].dataUrl : '';
-                const latestPhoto = normalizeDriveImageUrl(rawLatestPhoto);
+                const firstPh = latest && latest.photos && latest.photos.length > 0 ? latest.photos[0] : null;
+                const rawLatestPhoto = firstPh ? firstPh.dataUrl : '';
+                const latestDriveId = extractGoogleDriveFileId(rawLatestPhoto);
+                const latestPhoto = getPhotoDisplaySrc(firstPh);
                 const photoCount = sessions.reduce((acc, s) => acc + (s.photos ? s.photos.length : 0), 0);
                 const isOverdue = pt.status !== 'discharged' && (!latest || (now - (latest.timestamp || 0)) > threshold48h);
                 const isMyPatient = pt.doctorId === state.currentDoctorId;
@@ -1658,7 +1746,7 @@
                         <!-- Image Header -->
                         <div onclick="openPatientDetail('${pt.id}')" class="relative h-48 bg-slate-900 cursor-pointer group overflow-hidden">
                             ${latestPhoto
-                                ? `<img src="${latestPhoto}" data-orig-src="${escapeHtml(rawLatestPhoto)}" onerror="handleDriveImgError(this)" alt="${escapeHtml(pt.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
+                                ? `<img src="${latestPhoto}" data-drive-id="${latestDriveId}" data-orig-src="${escapeHtml(rawLatestPhoto)}" onerror="handleDriveImgError(this)" alt="${escapeHtml(pt.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
                                 : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5">
                                         <i data-lucide="image-off" class="w-8 h-8 opacity-60"></i>
                                         <span class="text-xs font-medium">Chưa có ảnh vết thương</span>
@@ -2084,6 +2172,7 @@
             } else {
                 timelineEl.innerHTML = sessions.map(ses => {
                     const allTags = [...(ses.statuses || []), ...(ses.methods || [])];
+                    const updaterDisplay = ses.updatedByName || getDoctorNameById(ses.updatedById || patient.doctorId);
                     return `
                         <div class="relative bg-slate-50 border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                             <span class="w-3 h-3 rounded-full bg-medical-600 ring-4 ring-white absolute -left-[31px] top-5"></span>
@@ -2092,7 +2181,7 @@
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="font-extrabold text-slate-900 text-xs sm:text-sm">${escapeHtml(ses.date)}</span>
                                     ${ses.milestone ? `<span class="px-2 py-0.5 rounded-md bg-medical-100 text-medical-800 text-[11px] font-bold">${escapeHtml(ses.milestone)}</span>` : ''}
-                                    <span class="text-[11px] text-slate-500">• ${escapeHtml(ses.updatedByName || '')}${ses.isProxy ? ' (Chụp hộ)' : ''}</span>
+                                    <span class="text-[11px] text-slate-500">• ${escapeHtml(updaterDisplay)}${ses.isProxy ? ' (Chụp hộ)' : ''}</span>
                                 </div>
                                 <button type="button" onclick="deleteSessionFromPatient('${patient.id}', '${ses.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition">
                                     Xóa đợt này
@@ -2110,10 +2199,11 @@
 
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
                                 ${(ses.photos || []).map((ph, idx) => {
-                                    const safePhotoUrl = normalizeDriveImageUrl(ph.dataUrl);
+                                    const safePhotoUrl = getPhotoDisplaySrc(ph);
+                                    const driveId = extractGoogleDriveFileId(ph.dataUrl);
                                     return `
                                     <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square group">
-                                        <img src="${safePhotoUrl}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" onclick="openBriefingLightbox('${safePhotoUrl}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} - Góc ${idx + 1}')" class="w-full h-full object-cover cursor-zoom-in">
+                                        <img src="${safePhotoUrl}" data-drive-id="${driveId}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" onclick="openBriefingLightbox('${escapeHtml(ph.dataUrl)}', '${escapeHtml(patient.name)} • ${escapeHtml(ses.date)} - Góc ${idx + 1}')" class="w-full h-full object-cover cursor-zoom-in">
                                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">Góc ${idx + 1}</span>
                                         <button type="button" onclick="deletePhotoFromSession('${patient.id}', '${ses.id}', '${ph.id}')" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/95 hover:bg-rose-700 text-white flex items-center justify-center shadow-sm transition" title="Xóa ảnh chụp nhầm (Xóa cả trên Google Drive)">
                                             <i data-lucide="x" class="w-3.5 h-3.5"></i>
@@ -2582,10 +2672,11 @@
             document.getElementById('br-grid-photos-a').className = `p-2.5 grid ${photosA.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 flex-1 items-center`;
             document.getElementById('br-grid-photos-a').innerHTML = photosA.length > 0
                 ? photosA.map((ph, idx) => {
-                    const urlA = normalizeDriveImageUrl(ph.dataUrl);
+                    const urlA = getPhotoDisplaySrc(ph);
+                    const idA = extractGoogleDriveFileId(ph.dataUrl);
                     return `
-                    <div onclick="openBriefingLightbox('${urlA}', '${escapeHtml(pt.name)} • Mốc A (${escapeHtml(sesA.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
-                        <img src="${urlA}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
+                    <div onclick="openBriefingLightbox('${escapeHtml(ph.dataUrl)}', '${escapeHtml(pt.name)} • Mốc A (${escapeHtml(sesA.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
+                        <img src="${urlA}" data-drive-id="${idA}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 text-sky-300 text-[10px] font-bold">Góc ${idx + 1} • Phóng to</span>
                     </div>
                 `;}).join('')
@@ -2596,10 +2687,11 @@
             document.getElementById('br-grid-photos-b').className = `p-2.5 grid ${photosB.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 flex-1 items-center`;
             document.getElementById('br-grid-photos-b').innerHTML = photosB.length > 0
                 ? photosB.map((ph, idx) => {
-                    const urlB = normalizeDriveImageUrl(ph.dataUrl);
+                    const urlB = getPhotoDisplaySrc(ph);
+                    const idB = extractGoogleDriveFileId(ph.dataUrl);
                     return `
-                    <div onclick="openBriefingLightbox('${urlB}', '${escapeHtml(pt.name)} • Mốc B (${escapeHtml(sesB.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
-                        <img src="${urlB}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
+                    <div onclick="openBriefingLightbox('${escapeHtml(ph.dataUrl)}', '${escapeHtml(pt.name)} • Mốc B (${escapeHtml(sesB.date)}) - Góc ${idx + 1}')" class="relative rounded-lg overflow-hidden bg-black border border-slate-800 cursor-zoom-in group">
+                        <img src="${urlB}" data-drive-id="${idB}" data-orig-src="${escapeHtml(ph.dataUrl)}" onerror="handleDriveImgError(this)" class="w-full max-h-[340px] object-contain mx-auto group-hover:scale-103 transition">
                         <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 text-tealmed-300 text-[10px] font-bold">Góc ${idx + 1} • Phóng to</span>
                     </div>
                 `;}).join('')
@@ -2618,17 +2710,20 @@
             } else {
                 angleTabs.innerHTML = '';
             }
-
-            const rawImgASrc = (photosA[state.brAngleIndex] || photosA[0] || {}).dataUrl || '';
-            const rawImgBSrc = (photosB[state.brAngleIndex] || photosB[0] || {}).dataUrl || rawImgASrc;
-            const imgASrc = normalizeDriveImageUrl(rawImgASrc);
-            const imgBSrc = normalizeDriveImageUrl(rawImgBSrc);
+            const phA = photosA[state.brAngleIndex] || photosA[0] || {};
+            const phB = photosB[state.brAngleIndex] || photosB[0] || phA;
+            const rawImgASrc = phA.dataUrl || '';
+            const rawImgBSrc = phB.dataUrl || rawImgASrc;
+            const imgASrc = getPhotoDisplaySrc(phA);
+            const imgBSrc = getPhotoDisplaySrc(phB);
 
             const imgAEl = document.getElementById('ba-img-a');
             const imgBEl = document.getElementById('ba-img-b');
+            imgAEl.setAttribute('data-drive-id', extractGoogleDriveFileId(rawImgASrc));
             imgAEl.setAttribute('data-orig-src', rawImgASrc);
             imgAEl.setAttribute('data-fallback-step', '0');
             imgAEl.onerror = function() { handleDriveImgError(this); };
+            imgBEl.setAttribute('data-drive-id', extractGoogleDriveFileId(rawImgBSrc));
             imgBEl.setAttribute('data-orig-src', rawImgBSrc);
             imgBEl.setAttribute('data-fallback-step', '0');
             imgBEl.onerror = function() { handleDriveImgError(this); };
@@ -2727,13 +2822,8 @@
         function openBriefingLightbox(src, caption) {
             if (!src) return;
             const img = document.getElementById('lb-image');
-            const canvas = document.getElementById('lb-canvas');
-            document.getElementById('lb-caption').textContent = caption || 'Hình ảnh giao ban';
-            lbState.zoom = 1;
-            lbState.strokes = [];
-            document.getElementById('lb-zoom-wrapper').style.transform = 'scale(1)';
-            document.getElementById('lb-zoom-label').textContent = '100%';
-
+            const lbFileId = extractGoogleDriveFileId(src);
+            img.setAttribute('data-drive-id', lbFileId);
             img.setAttribute('data-orig-src', src);
             img.setAttribute('data-fallback-step', '0');
             img.onerror = function() { handleDriveImgError(this); };
@@ -2743,6 +2833,11 @@
                 redrawLightboxCanvas();
             };
             img.src = normalizeDriveImageUrl(src);
+            if (lbFileId) {
+                fetchDrivePhotoViaScript(lbFileId).then(dataUrl => {
+                    if (dataUrl) img.src = dataUrl;
+                });
+            }
             setLightboxTool('laser');
             openModal('briefing-lightbox-modal');
             refreshIcons();
