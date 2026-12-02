@@ -1567,11 +1567,12 @@
                     body: JSON.stringify({
                         action: action,
                         patient: patient,
-                        session: session,
-                        allPatients: state.patients
+                        session: session
                     })
                 });
                 updateLiveSyncBadge('saved');
+                // Tự động kéo lại bản chuẩn có link Drive sau 2.5 giây
+                setTimeout(() => syncFromGoogleCloud(true), 2500);
             } catch (err) {
                 console.warn('Cloud sync post warning:', err);
                 updateLiveSyncBadge('local');
