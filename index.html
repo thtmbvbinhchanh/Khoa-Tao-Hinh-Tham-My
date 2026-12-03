@@ -1404,7 +1404,7 @@
                         const uploadDataUrl = await recompressDataUrlIfNeeded(task.photo.dataUrl, 1080, 0.72);
                         const compactJsonpUrl = await fitDataUrlUnderLimit(uploadDataUrl, 11500);
 
-                        const fullPhotoPatient = {
+                        const compactPhotoPatient = {
                             id: patientObj.id,
                             name: patientObj.name,
                             bed: patientObj.bed,
@@ -1424,36 +1424,37 @@
                                 note: task.session.note || '',
                                 updatedById: task.session.updatedById,
                                 updatedByName: task.session.updatedByName,
-                                photos: [{ id: task.photo.id, dataUrl: uploadDataUrl }]
-                            }]
-                        };
-
-                        const compactPhotoPatient = {
-                            ...fullPhotoPatient,
-                            sessions: [{
-                                ...fullPhotoPatient.sessions[0],
                                 photos: [{ id: task.photo.id, dataUrl: compactJsonpUrl }]
                             }]
                         };
 
-                        // Send high-res photo via POST first, then confirm via compact JSONP (<14KB total URL)
-                        fetch(state.appsScriptUrl, {
-                            method: 'POST',
-                            mode: 'no-cors',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({
-                                action: 'savePatient',
-                                op: 'savePatient',
-                                patient: fullPhotoPatient,
-                                patientId: patientObj.id
-                            })
-                        }).catch(() => {});
-
-                        await sendJsonpCommand({
+                        // Send via a single verified JSONP request (fallback to POST only if JSONP fails) so Drive never creates duplicate files
+                        const jsonpRes = await sendJsonpCommand({
                             op: 'savePatient',
                             patientId: patientObj.id,
                             patient: JSON.stringify(compactPhotoPatient)
                         }, 15000);
+
+                        if (!jsonpRes || jsonpRes.status !== 'ok') {
+                            const fullPhotoPatient = {
+                                ...compactPhotoPatient,
+                                sessions: [{
+                                    ...compactPhotoPatient.sessions[0],
+                                    photos: [{ id: task.photo.id, dataUrl: uploadDataUrl }]
+                                }]
+                            };
+                            await fetch(state.appsScriptUrl, {
+                                method: 'POST',
+                                mode: 'no-cors',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({
+                                    action: 'savePatient',
+                                    op: 'savePatient',
+                                    patient: fullPhotoPatient,
+                                    patientId: patientObj.id
+                                })
+                            }).catch(() => {});
+                        }
 
                         uploadedCount++;
                     }
