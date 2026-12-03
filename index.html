@@ -74,7 +74,7 @@
                         KHOA TẠO HÌNH THẨM MỸ
                     </h1>
                     <p class="text-[11px] sm:text-xs text-slate-500 truncate font-medium">
-                        Lưu trữ & Theo dõi Diễn tiến Vết thương
+                        Lưu trữ &amp; Theo dõi Diễn tiến Vết thương
                     </p>
                 </div>
             </div>
@@ -100,7 +100,7 @@
                     <span id="active-doctor-label">BS Lộc</span>
                 </button>
 
-                <button onclick="openCloudSettingsModal()" title="Cài đặt & Kết nối Drive"
+                <button onclick="openCloudSettingsModal()" title="Cài đặt &amp; Kết nối Drive"
                     class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                 </button>
@@ -298,7 +298,7 @@
                     </button>
                     <button type="submit"
                         class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow-sm">
-                        Tạo Hồ Sơ & Chụp Ảnh Ngay
+                        Tạo Hồ Sơ &amp; Chụp Ảnh Ngay
                     </button>
                 </div>
             </form>
@@ -373,7 +373,7 @@
                     <button type="button" id="btn-save-session" onclick="saveWoundSession()"
                         class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-sm flex items-center gap-1.5">
                         <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                        <span>Lưu & Đồng Bộ Drive</span>
+                        <span>Lưu &amp; Đồng Bộ Drive</span>
                     </button>
                 </div>
             </div>
@@ -505,7 +505,7 @@
                 <div id="br-latest-container" class="bg-slate-900 rounded-2xl border border-slate-800 p-3 sm:p-4 space-y-3">
                     <div class="flex items-center justify-between">
                         <span id="br-latest-title" class="text-xs sm:text-sm font-bold text-sky-400">Đợt chụp mới nhất</span>
-                        <span class="text-[11px] text-slate-400">Bấm vào ảnh để phóng to & vẽ đường mổ</span>
+                        <span class="text-[11px] text-slate-400">Bấm vào ảnh để phóng to &amp; vẽ đường mổ</span>
                     </div>
                     <div id="br-latest-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
                 </div>
@@ -633,7 +633,7 @@
     <div id="cloud-settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-fade-in">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h2 class="text-lg font-extrabold text-slate-900">Cài đặt & Đồng bộ Google Drive Khoa</h2>
+                <h2 class="text-lg font-extrabold text-slate-900">Cài đặt &amp; Đồng bộ Google Drive Khoa</h2>
                 <button onclick="closeModal('cloud-settings-modal')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
@@ -743,6 +743,208 @@
             'Chuyển vạt tại chỗ / Vạt tự do'
         ];
 
+        // Tạo ảnh minh họa lâm sàng nội bộ qua Canvas để giao diện hoạt động mượt khi chưa có dữ liệu từ Drive
+        function generateSampleWoundDataUrl(variant = 'granulation', angleLabel = 'Góc 1') {
+            try {
+                const c = document.createElement('canvas');
+                c.width = 640;
+                c.height = 480;
+                const ctx = c.getContext('2d');
+
+                const skinGrad = ctx.createLinearGradient(0, 0, 640, 480);
+                if (variant === 'healed') {
+                    skinGrad.addColorStop(0, '#f3c6a5');
+                    skinGrad.addColorStop(1, '#dfb08d');
+                } else {
+                    skinGrad.addColorStop(0, '#ecc09f');
+                    skinGrad.addColorStop(1, '#d5a27d');
+                }
+                ctx.fillStyle = skinGrad;
+                ctx.fillRect(0, 0, 640, 480);
+
+                ctx.save();
+                ctx.translate(320, 240);
+                ctx.rotate(variant === 'flap' ? -0.18 : 0.14);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, variant === 'healed' ? 115 : 155, variant === 'healed' ? 75 : 105, 0, 0, Math.PI * 2);
+                ctx.fillStyle = variant === 'healed' ? 'rgba(244, 114, 182, 0.22)' : 'rgba(225, 29, 72, 0.28)';
+                ctx.fill();
+
+                ctx.beginPath();
+                if (variant === 'flap') {
+                    ctx.moveTo(-125, -45);
+                    ctx.quadraticCurveTo(0, -85, 125, -35);
+                    ctx.quadraticCurveTo(145, 45, 80, 72);
+                    ctx.quadraticCurveTo(-20, 88, -118, 52);
+                    ctx.closePath();
+                } else {
+                    const rx = variant === 'healed' ? 78 : 118;
+                    const ry = variant === 'healed' ? 48 : 74;
+                    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+                }
+
+                const bedGrad = ctx.createRadialGradient(-20, -15, 10, 0, 0, 140);
+                if (variant === 'granulation') {
+                    bedGrad.addColorStop(0, '#fb7185');
+                    bedGrad.addColorStop(0.65, '#e11d48');
+                    bedGrad.addColorStop(1, '#9f1239');
+                } else if (variant === 'flap') {
+                    bedGrad.addColorStop(0, '#fda4af');
+                    bedGrad.addColorStop(0.7, '#f43f5e');
+                    bedGrad.addColorStop(1, '#be123c');
+                } else {
+                    bedGrad.addColorStop(0, '#fbcfe8');
+                    bedGrad.addColorStop(0.75, '#f472b6');
+                    bedGrad.addColorStop(1, '#db2777');
+                }
+                ctx.fillStyle = bedGrad;
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = variant === 'healed' ? '#be185d' : '#881337';
+                ctx.stroke();
+
+                if (variant === 'flap') {
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2.5;
+                    for (let x = -95; x <= 95; x += 28) {
+                        ctx.beginPath();
+                        ctx.moveTo(x, -56);
+                        ctx.lineTo(x + 4, -38);
+                        ctx.stroke();
+                    }
+                } else {
+                    for (let i = 0; i < 45; i++) {
+                        const px = ((i * 37) % 140) - 70;
+                        const py = ((i * 53) % 80) - 40;
+                        ctx.beginPath();
+                        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+                        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(136,19,55,0.35)';
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+                ctx.fillRect(18, 422, 160, 36);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.fillText(`${angleLabel} • Thước 1cm`, 30, 445);
+
+                return c.toDataURL('image/jpeg', 0.72);
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function createInitialSamplePatients() {
+            const p1Img1 = generateSampleWoundDataUrl('granulation', 'Góc 1');
+            const p1Img2 = generateSampleWoundDataUrl('granulation', 'Góc 2');
+            const p2Img1 = generateSampleWoundDataUrl('flap', 'Góc 1');
+            const p3Img1 = generateSampleWoundDataUrl('healed', 'Góc 1');
+
+            return [
+                {
+                    id: 'pt-sample-1',
+                    updatedAt: Date.now() - 3600000,
+                    name: 'Trần Minh Khôi',
+                    birthYear: '1988',
+                    gender: 'Nam',
+                    bed: 'P.302 - G.2',
+                    hsba: '2604182',
+                    doctorId: 'bs-loc',
+                    admitDate: '24/11/2026',
+                    diagnosis: 'Khuyết hổng phần mềm 1/3 dưới cẳng chân phải sau cắt lọc hoại tử, chuẩn bị chuyển vạt',
+                    status: 'active',
+                    directive: 'Tiếp tục thay băng gạc bạc + hút áp lực âm (VAC) ngắt quãng 48h, đánh giá tưới máu trước chuyển vạt.',
+                    sessions: [
+                        {
+                            id: 'ses-s1-1',
+                            timestamp: Date.now() - 432000000,
+                            date: '25/11/2026 08:30',
+                            milestone: 'Lúc nhập viện / Trước mổ',
+                            statuses: ['Tiết dịch thanh dịch', 'Giả mạc / Hoại tử'],
+                            methods: ['Cắt lọc tổ chức hoại tử', 'Đặt hút áp lực âm (VAC)'],
+                            note: 'Vết thương kích thước 7x5cm mặt trước ngoài cẳng chân phải, còn ít dịch tiết.',
+                            updatedById: 'bs-loc',
+                            updatedByName: 'BS Lộc',
+                            photos: p1Img1 ? [{ id: 'ph-s1-1', dataUrl: p1Img1 }] : []
+                        },
+                        {
+                            id: 'ses-s1-2',
+                            timestamp: Date.now() - 3600000,
+                            date: '03/12/2026 07:45',
+                            milestone: 'Chuẩn bị ghép da / Chuyển vạt',
+                            statuses: ['Mô hạt đỏ hồng tốt', 'Biểu mô hóa thu nhỏ diện tích'],
+                            methods: ['Thay băng vô khuẩn thường quy', 'Gạc kháng khuẩn / Bạc / Hydrocolloid'],
+                            note: 'Mô hạt phủ kín ~85% nền vết thương, đỏ hồng tươi, mép gọn sạch.',
+                            updatedById: 'bs-loc',
+                            updatedByName: 'BS Lộc',
+                            photos: [
+                                ...(p1Img1 ? [{ id: 'ph-s1-2a', dataUrl: p1Img1 }] : []),
+                                ...(p1Img2 ? [{ id: 'ph-s1-2b', dataUrl: p1Img2 }] : [])
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 'pt-sample-2',
+                    updatedAt: Date.now() - 7200000,
+                    name: 'Lê Thị Thu Hà',
+                    birthYear: '1994',
+                    gender: 'Nữ',
+                    bed: 'P.305 - G.1',
+                    hsba: '2604215',
+                    doctorId: 'bs-ngoc',
+                    admitDate: '28/11/2026',
+                    diagnosis: 'Khuyết hổng mu bàn tay trái lộ gân duỗi, phẫu thuật chuyển vạt da cân',
+                    status: 'active',
+                    directive: 'Bất động nhẹ cổ bàn tay, theo dõi màu sắc vạt mỗi 2 giờ, giữ ấm chi.',
+                    sessions: [
+                        {
+                            id: 'ses-s2-1',
+                            timestamp: Date.now() - 7200000,
+                            date: '02/12/2026 16:10',
+                            milestone: 'Hậu phẫu ngày 1 - 3',
+                            statuses: ['Mô hạt đỏ hồng tốt', 'Sạch, khô, không dịch', 'Lộ gân / Xương / Vật liệu'],
+                            methods: ['Chuyển vạt tại chỗ / Vạt tự do', 'Thay băng vô khuẩn thường quy'],
+                            note: 'Vạt hồng hào, refill mao mạch nhanh, chân chỉ khâu khô sạch.',
+                            updatedById: 'bs-ngoc',
+                            updatedByName: 'BS Ngọc',
+                            photos: p2Img1 ? [{ id: 'ph-s2-1', dataUrl: p2Img1 }] : []
+                        }
+                    ]
+                },
+                {
+                    id: 'pt-sample-3',
+                    updatedAt: Date.now() - 86400000,
+                    name: 'Phạm Quốc Bảo',
+                    birthYear: '1979',
+                    gender: 'Nam',
+                    bed: 'P.301 - G.3',
+                    hsba: '2603980',
+                    doctorId: 'bs-nhan',
+                    admitDate: '12/11/2026',
+                    diagnosis: 'Bỏng độ II-III cẳng tay trái sau ghép da tự thân',
+                    status: 'discharged',
+                    directive: 'Dưỡng ẩm da non, chống nắng vùng ghép da, tái khám sau 2 tuần.',
+                    sessions: [
+                        {
+                            id: 'ses-s3-1',
+                            timestamp: Date.now() - 86400000,
+                            date: '01/12/2026 09:00',
+                            milestone: 'Trước xuất viện / Tái khám',
+                            statuses: ['Sạch, khô, không dịch', 'Biểu mô hóa thu nhỏ diện tích'],
+                            methods: ['Ghép da tự thân'],
+                            note: 'Mảnh da ghép bám chắc >95%, bề mặt mềm mại, không co kéo.',
+                            updatedById: 'bs-nhan',
+                            updatedByName: 'BS Nhân',
+                            photos: p3Img1 ? [{ id: 'ph-s3-1', dataUrl: p3Img1 }] : []
+                        }
+                    ]
+                }
+            ];
+        }
+
         const state = {
             currentDoctorId: localStorage.getItem('wc_current_doctor') || 'bs-loc',
             appsScriptUrl: localStorage.getItem('wc_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
@@ -773,14 +975,18 @@
         // ================= INDEXED DB STORAGE =================
         function openWoundCareIDB() {
             return new Promise((resolve, reject) => {
-                const req = indexedDB.open('WoundCareKhoaDB', 3);
-                req.onupgradeneeded = (e) => {
-                    const db = e.target.result;
-                    if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
-                    if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos');
-                };
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
+                try {
+                    const req = indexedDB.open('WoundCareKhoaDB', 3);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+                        if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos');
+                    };
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                } catch (err) {
+                    reject(err);
+                }
             });
         }
 
@@ -817,17 +1023,35 @@
         }
 
         async function loadLocalData() {
+            let loadedAny = false;
             try {
                 const db = await openWoundCareIDB();
                 const store = db.transaction('kv', 'readonly').objectStore('kv');
                 const [pts, del] = await Promise.all([
-                    new Promise(res => { const r = store.get('patients'); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); }),
+                    new Promise(res => { const r = store.get('patients'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }),
                     new Promise(res => { const r = store.get('deletedIds'); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); })
                 ]);
                 const deletedSet = new Set([...state.deletedIds, ...del]);
                 state.deletedIds = Array.from(deletedSet);
-                state.patients = deduplicatePatients(filterDeletedFromList(pts, deletedSet));
+                if (Array.isArray(pts) && pts.length > 0) {
+                    state.patients = deduplicatePatients(filterDeletedFromList(pts, deletedSet));
+                    loadedAny = true;
+                }
             } catch (e) {}
+
+            if (!loadedAny && !localStorage.getItem('wc_initialized_samples')) {
+                const samples = createInitialSamplePatients();
+                samples.forEach(pt => {
+                    (pt.sessions || []).forEach(s => {
+                        (s.photos || []).forEach(ph => {
+                            if (ph.dataUrl) state.photoDataCache[ph.id] = ph.dataUrl;
+                        });
+                    });
+                });
+                state.patients = samples;
+                localStorage.setItem('wc_initialized_samples', '1');
+                await saveLocalData();
+            }
         }
 
         // ================= DEDUPLICATE, MERGE & SIGNATURE HELPERS =================
@@ -1087,7 +1311,7 @@
 
             const styles = {
                 syncing: ['w-2 h-2 rounded-full bg-amber-500 animate-ping', text || 'Đang đồng bộ...', 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 transition'],
-                error: ['w-2 h-2 rounded-full bg-rose-500', text || 'Lỗi kết nối Drive', 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 transition'],
+                error: ['w-2 h-2 rounded-full bg-rose-500', text || 'Lưu máy', 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 transition'],
                 ok: ['w-2 h-2 rounded-full bg-emerald-500', text || 'Đã đồng bộ Drive', 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition']
             };
             const [dCls, txt, pCls] = styles[status] || styles.ok;
@@ -1116,7 +1340,7 @@
             }
         }
 
-        function sendJsonpGet(paramsObj, timeoutMs = 15000) {
+        function sendJsonpGet(paramsObj, timeoutMs = 12000) {
             return new Promise((resolve) => {
                 if (!state.appsScriptUrl) return resolve(null);
                 const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
@@ -1150,11 +1374,8 @@
                 const params = { _t: Date.now() };
                 if (forceResetDeleted) params.deepScan = '1';
 
-                let rawPayload = await sendJsonpGet(params, 16000);
-                if (!rawPayload) {
-                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${forceResetDeleted ? '&deepScan=1' : ''}`, { redirect: 'follow' });
-                    rawPayload = await resp.json();
-                }
+                const rawPayload = await sendJsonpGet(params, 12000);
+                if (!rawPayload) throw new Error('Chưa kết nối được Apps Script');
 
                 const serverData = Array.isArray(rawPayload) ? rawPayload : (rawPayload?.db || rawPayload?.patients || rawPayload?.data || null);
                 if (!Array.isArray(serverData)) throw new Error('Dữ liệu từ Drive chưa đúng định dạng');
@@ -1166,11 +1387,6 @@
                         state.deletedIds = Array.from(mergedDeleted);
                         localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds));
                     }
-                }
-
-                if (state.patients.length === 0 && serverData.length > 0 && state.deletedIds.length > 0 && serverDeletedIds.length === 0) {
-                    state.deletedIds = [];
-                    localStorage.removeItem('wc_deleted_ids');
                 }
 
                 if (!state.isUploading && (Date.now() - state.lastMutationTime > 5000 || forceResetDeleted)) {
@@ -1203,8 +1419,8 @@
                 updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
                 if (!silent) showToast(`Đã đồng bộ ${state.patients.length} bệnh nhân từ Google Drive Khoa`, 'success');
             } catch (err) {
-                updateLiveSyncBadge('error', 'Lỗi đồng bộ Drive');
-                if (!silent) showToast('Không thể tải dữ liệu từ Google Drive: ' + err.message, 'error');
+                updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
+                if (!silent) showToast('Đang lưu cục bộ trên trình duyệt (' + err.message + ')', 'info');
             } finally {
                 state.isSyncing = false;
             }
@@ -1225,7 +1441,7 @@
                         photoId: extraDeleteMeta?.photoId || '',
                         fileId: extraDeleteMeta?.fileId || '',
                         deletedIds: state.deletedIds.slice(-120)
-                    }, 20000);
+                    }, 15000);
                     state.lastMutationTime = Date.now();
                     updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
                     return;
@@ -1243,7 +1459,7 @@
                     op: 'savePatient',
                     deletedIds: state.deletedIds.slice(-100),
                     patient: litePatient
-                }, 20000);
+                }, 15000);
 
                 if (metaRes?.patient?.driveFolderId) {
                     patientObj.driveFolderId = metaRes.patient.driveFolderId;
@@ -1258,6 +1474,7 @@
                     });
                 });
 
+                let uploadedCount = 0;
                 for (let i = 0; i < newPhotoTasks.length; i++) {
                     state.lastMutationTime = Date.now();
                     updateLiveSyncBadge('syncing', `Đang tải ảnh ${i + 1}/${newPhotoTasks.length} lên Drive...`);
@@ -1284,9 +1501,10 @@
                             photos: []
                         },
                         photo: { id: task.photo.id, dataUrl: rawBase64 }
-                    }, 30000);
+                    }, 20000);
 
                     if (uploadRes?.status === 'ok' && uploadRes.photo) {
+                        uploadedCount++;
                         if (uploadRes.driveFolderId) patientObj.driveFolderId = uploadRes.driveFolderId;
                         if (uploadRes.photo.fileId) {
                             await saveCachedPhotoIDB(uploadRes.photo.fileId, rawBase64);
@@ -1303,13 +1521,17 @@
                     if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId === patientObj.id) {
                         openPatientDetail(patientObj.id);
                     }
-                    showToast(`Đã lưu & đồng bộ ${newPhotoTasks.length} ảnh lên Google Drive!`, 'success');
+                    if (uploadedCount === newPhotoTasks.length) {
+                        showToast(`Đã lưu & đồng bộ ${uploadedCount} ảnh lên Google Drive!`, 'success');
+                    } else {
+                        showToast(`Đã lưu ảnh trên máy (${uploadedCount}/${newPhotoTasks.length} ảnh lên Drive)`, 'info');
+                    }
                 }
 
                 state.lastMutationTime = Date.now();
-                updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
+                updateLiveSyncBadge(metaRes ? 'ok' : 'error', metaRes ? `Đã đồng bộ (${state.patients.length} ca)` : `Lưu máy (${state.patients.length} ca)`);
             } catch (e) {
-                updateLiveSyncBadge('error', 'Lưu tạm trên máy');
+                updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
             } finally {
                 state.isUploading = false;
             }
@@ -2397,19 +2619,21 @@
         async function clearLocalCacheAndReload() {
             try {
                 localStorage.removeItem('wc_deleted_ids');
+                localStorage.removeItem('wc_initialized_samples');
                 state.deletedIds = [];
                 state.patients = [];
                 state.photoDataCache = {};
                 try {
                     const db = await openWoundCareIDB();
                     if (db.objectStoreNames.contains('photos')) db.transaction('photos', 'readwrite').objectStore('photos').clear();
+                    if (db.objectStoreNames.contains('kv')) db.transaction('kv', 'readwrite').objectStore('kv').clear();
                 } catch (err) {}
-                await saveLocalData();
+                await loadLocalData();
                 updateStats();
                 renderPatientsGrid();
                 closeModal('cloud-settings-modal');
-                showToast('Đã xóa bộ nhớ đệm, đang tải lại từ Google Drive...', 'info');
-                await syncFromGoogleCloud(false, true);
+                showToast('Đã xóa bộ nhớ đệm, đang tải lại...', 'info');
+                await syncFromGoogleCloud(true, true);
             } catch (e) {
                 showToast('Lỗi khi xóa bộ nhớ đệm', 'error');
             }
@@ -2464,7 +2688,7 @@
             updateStats();
             renderPatientsGrid();
 
-            await syncFromGoogleCloud(state.patients.length > 0);
+            await syncFromGoogleCloud(true);
 
             setInterval(() => { if (!document.hidden) syncFromGoogleCloud(true); }, 12000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFromGoogleCloud(true); });
