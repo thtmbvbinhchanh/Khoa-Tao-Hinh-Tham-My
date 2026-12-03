@@ -743,208 +743,6 @@
             'Chuyển vạt tại chỗ / Vạt tự do'
         ];
 
-        // Tạo ảnh minh họa lâm sàng nội bộ qua Canvas để giao diện hoạt động mượt khi chưa có dữ liệu từ Drive
-        function generateSampleWoundDataUrl(variant = 'granulation', angleLabel = 'Góc 1') {
-            try {
-                const c = document.createElement('canvas');
-                c.width = 640;
-                c.height = 480;
-                const ctx = c.getContext('2d');
-
-                const skinGrad = ctx.createLinearGradient(0, 0, 640, 480);
-                if (variant === 'healed') {
-                    skinGrad.addColorStop(0, '#f3c6a5');
-                    skinGrad.addColorStop(1, '#dfb08d');
-                } else {
-                    skinGrad.addColorStop(0, '#ecc09f');
-                    skinGrad.addColorStop(1, '#d5a27d');
-                }
-                ctx.fillStyle = skinGrad;
-                ctx.fillRect(0, 0, 640, 480);
-
-                ctx.save();
-                ctx.translate(320, 240);
-                ctx.rotate(variant === 'flap' ? -0.18 : 0.14);
-                ctx.beginPath();
-                ctx.ellipse(0, 0, variant === 'healed' ? 115 : 155, variant === 'healed' ? 75 : 105, 0, 0, Math.PI * 2);
-                ctx.fillStyle = variant === 'healed' ? 'rgba(244, 114, 182, 0.22)' : 'rgba(225, 29, 72, 0.28)';
-                ctx.fill();
-
-                ctx.beginPath();
-                if (variant === 'flap') {
-                    ctx.moveTo(-125, -45);
-                    ctx.quadraticCurveTo(0, -85, 125, -35);
-                    ctx.quadraticCurveTo(145, 45, 80, 72);
-                    ctx.quadraticCurveTo(-20, 88, -118, 52);
-                    ctx.closePath();
-                } else {
-                    const rx = variant === 'healed' ? 78 : 118;
-                    const ry = variant === 'healed' ? 48 : 74;
-                    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-                }
-
-                const bedGrad = ctx.createRadialGradient(-20, -15, 10, 0, 0, 140);
-                if (variant === 'granulation') {
-                    bedGrad.addColorStop(0, '#fb7185');
-                    bedGrad.addColorStop(0.65, '#e11d48');
-                    bedGrad.addColorStop(1, '#9f1239');
-                } else if (variant === 'flap') {
-                    bedGrad.addColorStop(0, '#fda4af');
-                    bedGrad.addColorStop(0.7, '#f43f5e');
-                    bedGrad.addColorStop(1, '#be123c');
-                } else {
-                    bedGrad.addColorStop(0, '#fbcfe8');
-                    bedGrad.addColorStop(0.75, '#f472b6');
-                    bedGrad.addColorStop(1, '#db2777');
-                }
-                ctx.fillStyle = bedGrad;
-                ctx.fill();
-                ctx.lineWidth = 4;
-                ctx.strokeStyle = variant === 'healed' ? '#be185d' : '#881337';
-                ctx.stroke();
-
-                if (variant === 'flap') {
-                    ctx.strokeStyle = '#1e293b';
-                    ctx.lineWidth = 2.5;
-                    for (let x = -95; x <= 95; x += 28) {
-                        ctx.beginPath();
-                        ctx.moveTo(x, -56);
-                        ctx.lineTo(x + 4, -38);
-                        ctx.stroke();
-                    }
-                } else {
-                    for (let i = 0; i < 45; i++) {
-                        const px = ((i * 37) % 140) - 70;
-                        const py = ((i * 53) % 80) - 40;
-                        ctx.beginPath();
-                        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-                        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(136,19,55,0.35)';
-                        ctx.fill();
-                    }
-                }
-                ctx.restore();
-
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-                ctx.fillRect(18, 422, 160, 36);
-                ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 14px Inter, sans-serif';
-                ctx.fillText(`${angleLabel} • Thước 1cm`, 30, 445);
-
-                return c.toDataURL('image/jpeg', 0.72);
-            } catch (e) {
-                return '';
-            }
-        }
-
-        function createInitialSamplePatients() {
-            const p1Img1 = generateSampleWoundDataUrl('granulation', 'Góc 1');
-            const p1Img2 = generateSampleWoundDataUrl('granulation', 'Góc 2');
-            const p2Img1 = generateSampleWoundDataUrl('flap', 'Góc 1');
-            const p3Img1 = generateSampleWoundDataUrl('healed', 'Góc 1');
-
-            return [
-                {
-                    id: 'pt-sample-1',
-                    updatedAt: Date.now() - 3600000,
-                    name: 'Trần Minh Khôi',
-                    birthYear: '1988',
-                    gender: 'Nam',
-                    bed: 'P.302 - G.2',
-                    hsba: '2604182',
-                    doctorId: 'bs-loc',
-                    admitDate: '24/11/2026',
-                    diagnosis: 'Khuyết hổng phần mềm 1/3 dưới cẳng chân phải sau cắt lọc hoại tử, chuẩn bị chuyển vạt',
-                    status: 'active',
-                    directive: 'Tiếp tục thay băng gạc bạc + hút áp lực âm (VAC) ngắt quãng 48h, đánh giá tưới máu trước chuyển vạt.',
-                    sessions: [
-                        {
-                            id: 'ses-s1-1',
-                            timestamp: Date.now() - 432000000,
-                            date: '25/11/2026 08:30',
-                            milestone: 'Lúc nhập viện / Trước mổ',
-                            statuses: ['Tiết dịch thanh dịch', 'Giả mạc / Hoại tử'],
-                            methods: ['Cắt lọc tổ chức hoại tử', 'Đặt hút áp lực âm (VAC)'],
-                            note: 'Vết thương kích thước 7x5cm mặt trước ngoài cẳng chân phải, còn ít dịch tiết.',
-                            updatedById: 'bs-loc',
-                            updatedByName: 'BS Lộc',
-                            photos: p1Img1 ? [{ id: 'ph-s1-1', dataUrl: p1Img1 }] : []
-                        },
-                        {
-                            id: 'ses-s1-2',
-                            timestamp: Date.now() - 3600000,
-                            date: '03/12/2026 07:45',
-                            milestone: 'Chuẩn bị ghép da / Chuyển vạt',
-                            statuses: ['Mô hạt đỏ hồng tốt', 'Biểu mô hóa thu nhỏ diện tích'],
-                            methods: ['Thay băng vô khuẩn thường quy', 'Gạc kháng khuẩn / Bạc / Hydrocolloid'],
-                            note: 'Mô hạt phủ kín ~85% nền vết thương, đỏ hồng tươi, mép gọn sạch.',
-                            updatedById: 'bs-loc',
-                            updatedByName: 'BS Lộc',
-                            photos: [
-                                ...(p1Img1 ? [{ id: 'ph-s1-2a', dataUrl: p1Img1 }] : []),
-                                ...(p1Img2 ? [{ id: 'ph-s1-2b', dataUrl: p1Img2 }] : [])
-                            ]
-                        }
-                    ]
-                },
-                {
-                    id: 'pt-sample-2',
-                    updatedAt: Date.now() - 7200000,
-                    name: 'Lê Thị Thu Hà',
-                    birthYear: '1994',
-                    gender: 'Nữ',
-                    bed: 'P.305 - G.1',
-                    hsba: '2604215',
-                    doctorId: 'bs-ngoc',
-                    admitDate: '28/11/2026',
-                    diagnosis: 'Khuyết hổng mu bàn tay trái lộ gân duỗi, phẫu thuật chuyển vạt da cân',
-                    status: 'active',
-                    directive: 'Bất động nhẹ cổ bàn tay, theo dõi màu sắc vạt mỗi 2 giờ, giữ ấm chi.',
-                    sessions: [
-                        {
-                            id: 'ses-s2-1',
-                            timestamp: Date.now() - 7200000,
-                            date: '02/12/2026 16:10',
-                            milestone: 'Hậu phẫu ngày 1 - 3',
-                            statuses: ['Mô hạt đỏ hồng tốt', 'Sạch, khô, không dịch', 'Lộ gân / Xương / Vật liệu'],
-                            methods: ['Chuyển vạt tại chỗ / Vạt tự do', 'Thay băng vô khuẩn thường quy'],
-                            note: 'Vạt hồng hào, refill mao mạch nhanh, chân chỉ khâu khô sạch.',
-                            updatedById: 'bs-ngoc',
-                            updatedByName: 'BS Ngọc',
-                            photos: p2Img1 ? [{ id: 'ph-s2-1', dataUrl: p2Img1 }] : []
-                        }
-                    ]
-                },
-                {
-                    id: 'pt-sample-3',
-                    updatedAt: Date.now() - 86400000,
-                    name: 'Phạm Quốc Bảo',
-                    birthYear: '1979',
-                    gender: 'Nam',
-                    bed: 'P.301 - G.3',
-                    hsba: '2603980',
-                    doctorId: 'bs-nhan',
-                    admitDate: '12/11/2026',
-                    diagnosis: 'Bỏng độ II-III cẳng tay trái sau ghép da tự thân',
-                    status: 'discharged',
-                    directive: 'Dưỡng ẩm da non, chống nắng vùng ghép da, tái khám sau 2 tuần.',
-                    sessions: [
-                        {
-                            id: 'ses-s3-1',
-                            timestamp: Date.now() - 86400000,
-                            date: '01/12/2026 09:00',
-                            milestone: 'Trước xuất viện / Tái khám',
-                            statuses: ['Sạch, khô, không dịch', 'Biểu mô hóa thu nhỏ diện tích'],
-                            methods: ['Ghép da tự thân'],
-                            note: 'Mảnh da ghép bám chắc >95%, bề mặt mềm mại, không co kéo.',
-                            updatedById: 'bs-nhan',
-                            updatedByName: 'BS Nhân',
-                            photos: p3Img1 ? [{ id: 'ph-s3-1', dataUrl: p3Img1 }] : []
-                        }
-                    ]
-                }
-            ];
-        }
-
         const state = {
             currentDoctorId: localStorage.getItem('wc_current_doctor') || 'bs-loc',
             appsScriptUrl: localStorage.getItem('wc_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
@@ -1023,7 +821,6 @@
         }
 
         async function loadLocalData() {
-            let loadedAny = false;
             try {
                 const db = await openWoundCareIDB();
                 const store = db.transaction('kv', 'readonly').objectStore('kv');
@@ -1034,24 +831,16 @@
                 const deletedSet = new Set([...state.deletedIds, ...del]);
                 state.deletedIds = Array.from(deletedSet);
                 if (Array.isArray(pts) && pts.length > 0) {
-                    state.patients = deduplicatePatients(filterDeletedFromList(pts, deletedSet));
-                    loadedAny = true;
+                    // Loại bỏ các hồ sơ mẫu cũ nếu từng được lưu trước đó
+                    const realPatients = pts.filter(p => p && !String(p.id || '').startsWith('pt-sample-'));
+                    state.patients = deduplicatePatients(filterDeletedFromList(realPatients, deletedSet));
+                } else {
+                    state.patients = [];
                 }
-            } catch (e) {}
-
-            if (!loadedAny && !localStorage.getItem('wc_initialized_samples')) {
-                const samples = createInitialSamplePatients();
-                samples.forEach(pt => {
-                    (pt.sessions || []).forEach(s => {
-                        (s.photos || []).forEach(ph => {
-                            if (ph.dataUrl) state.photoDataCache[ph.id] = ph.dataUrl;
-                        });
-                    });
-                });
-                state.patients = samples;
-                localStorage.setItem('wc_initialized_samples', '1');
-                await saveLocalData();
+            } catch (e) {
+                state.patients = [];
             }
+            localStorage.removeItem('wc_initialized_samples');
         }
 
         // ================= DEDUPLICATE, MERGE & SIGNATURE HELPERS =================
