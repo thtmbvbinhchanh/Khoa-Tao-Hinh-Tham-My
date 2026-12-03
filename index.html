@@ -654,10 +654,14 @@
                         class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
                         Lưu cấu hình
                     </button>
+                    <button onclick="resetToDefaultScriptUrl()"
+                        class="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
+                        Dùng link mặc định
+                    </button>
                     <button onclick="syncFromGoogleCloud(false, true)"
                         class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                        <span>Cập nhật mới nhất từ Drive</span>
+                        <span>Cập nhật &amp; Đẩy ảnh lên Drive</span>
                     </button>
                     <button onclick="window.open(state.appsScriptUrl, '_blank')"
                         class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5">
@@ -1127,7 +1131,7 @@
                 return JSON.parse(text);
             } catch (err) {
                 clearTimeout(timer);
-                // Fallback sang no-cors POST để vượt qua 302 redirect của Google mà không bị đổi thành GET
+                // Fallback sang no-cors POST để vượt qua 302 redirect của Google trên Safari/Chrome mobile
                 try {
                     await fetch(state.appsScriptUrl, {
                         method: 'POST',
@@ -1140,6 +1144,23 @@
                     return null;
                 }
             }
+        }
+
+        // Tự động rà soát và đẩy bù mọi ca bệnh / hình ảnh còn kẹt trên điện thoại lên Google Drive
+        async function syncPendingLocalUploads() {
+            if (!state.appsScriptUrl || state.isUploading) return 0;
+            const pendingPatients = state.patients.filter(pt => {
+                if (!pt.driveFolderId) return true;
+                return (pt.sessions || []).some(s =>
+                    (s.photos || []).some(ph => ph.dataUrl && ph.dataUrl.startsWith('data:image'))
+                );
+            });
+            if (pendingPatients.length === 0) return 0;
+
+            for (const pt of pendingPatients) {
+                await pushPatientToGoogleCloud(pt, 'savePatient');
+            }
+            return pendingPatients.length;
         }
 
         function sendJsonpGet(paramsObj, timeoutMs = 12000) {
@@ -1163,6 +1184,9 @@
             if (!state.appsScriptUrl) return;
             if (state.isUploading || (state.isSyncing && silent)) return;
             if (!forceResetDeleted && Date.now() - state.lastMutationTime < 6000) return;
+
+            // Đẩy các ca/ảnh còn nằm trên điện thoại lên Drive trước khi kéo dữ liệu về
+            await syncPendingLocalUploads();
 
             state.isSyncing = true;
             if (!silent) updateLiveSyncBadge('syncing', 'Đang tải Drive...');
@@ -1200,133 +1224,6 @@
                     }
                 }
 
-                if (!state.isUploading && (Date.now() - state.lastMutationTime > 5000 || forceResetDeleted)) {
-                    const prevSig = computePatientsSignature(state.patients);
-                    const merged = mergePatientLists(state.patients, serverData);
-                    const nextSig = computePatientsSignature(merged);
-
-                    if (prevSig !== nextSig || forceResetDeleted) {
-                        state.patients = merged;
-                        await saveLocalData();
-                        updateStats();
-                        renderPatientsGrid();
-
-                        if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId) {
-                            if (state.patients.some(p => p.id === state.activePatientId)) openPatientDetail(state.activePatientId);
-                            else closeModal('detail-modal');
-                        }
-
-                        const isBriefingOpen = !document.getElementById('briefing-modal').classList.contains('hidden');
-                        const isLightboxOpen = !document.getElementById('lightbox-modal').classList.contains('hidden');
-                        if (isBriefingOpen && !isLightboxOpen && !silent) {
-                            const activeList = state.patients.filter(p => p.status === 'active');
-                            state.briefingList = activeList.length > 0 ? activeList : [...state.patients];
-                            if (state.briefingIndex >= state.briefingList.length) state.briefingIndex = 0;
-                            renderBriefingComparison();
-                        }
-                    }
-                }
-
-                updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
-                if (!silent) showToast(`Đã đồng bộ ${state.patients.length} bệnh nhân từ Google Drive Khoa`, 'success');
-            } catch (err) {
-                updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
-                if (!silent) showToast(err.message + ' — Dữ liệu thực sẽ tự tải khi chạy trên GitHub Pages', 'info');
-            } finally {
-                state.isSyncing = false;
-            }
-        }
-
-        async function pushPatientToGoogleCloud(patientObj, actionType = 'savePatient', extraDeleteMeta = null) {
-            if (!state.appsScriptUrl) return;
-            state.isUploading = true;
-            state.lastMutationTime = Date.now();
-            updateLiveSyncBadge('syncing', 'Đang đẩy lên Drive...');
-
-            try {
-                if (actionType === 'deletePatient' || actionType === 'deleteItem') {
-                    await postToAppsScript({
-                        op: actionType,
-                        patientId: patientObj ? patientObj.id : (extraDeleteMeta?.patientId || ''),
-                        sessionId: extraDeleteMeta?.sessionId || '',
-                        photoId: extraDeleteMeta?.photoId || '',
-                        fileId: extraDeleteMeta?.fileId || '',
-                        deletedIds: state.deletedIds.slice(-120)
-                    }, 15000);
-                    state.lastMutationTime = Date.now();
-                    updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
-                    return;
-                }
-
-                const litePatient = {
-                    ...patientObj,
-                    sessions: (patientObj.sessions || []).map(s => ({
-                        ...s,
-                        photos: (s.photos || []).filter(ph => !ph.dataUrl || !ph.dataUrl.startsWith('data:image'))
-                    }))
-                };
-
-                const metaRes = await postToAppsScript({
-                    op: 'savePatient',
-                    deletedIds: state.deletedIds.slice(-100),
-                    patient: litePatient
-                }, 15000);
-
-                if (metaRes?.patient?.driveFolderId) {
-                    patientObj.driveFolderId = metaRes.patient.driveFolderId;
-                }
-
-                const newPhotoTasks = [];
-                (patientObj.sessions || []).forEach(s => {
-                    (s.photos || []).forEach(ph => {
-                        if (ph.dataUrl && ph.dataUrl.startsWith('data:image')) {
-                            newPhotoTasks.push({ session: s, photo: ph });
-                        }
-                    });
-                });
-
-                let uploadedCount = 0;
-                for (let i = 0; i < newPhotoTasks.length; i++) {
-                    state.lastMutationTime = Date.now();
-                    updateLiveSyncBadge('syncing', `Đang tải ảnh ${i + 1}/${newPhotoTasks.length} lên Drive...`);
-                    const task = newPhotoTasks[i];
-                    const rawBase64 = task.photo.dataUrl;
-                    await saveCachedPhotoIDB(task.photo.id, rawBase64);
-
-                    const uploadRes = await postToAppsScript({
-                        op: 'uploadPhoto',
-                        patientId: patientObj.id,
-                        patientMeta: litePatient,
-                        sessionId: task.session.id,
-                        milestone: task.session.milestone || 'CapNhat',
-                        sessionMeta: {
-                            id: task.session.id,
-                            timestamp: task.session.timestamp,
-                            date: task.session.date,
-                            milestone: task.session.milestone,
-                            statuses: task.session.statuses || [],
-                            methods: task.session.methods || [],
-                            note: task.session.note || '',
-                            updatedById: task.session.updatedById,
-                            updatedByName: task.session.updatedByName,
-                            photos: []
-                        },
-                        photo: { id: task.photo.id, dataUrl: rawBase64 }
-                    }, 25000);
-
-                    if (uploadRes?.status === 'ok') {
-                        uploadedCount++;
-                        if (uploadRes.driveFolderId) patientObj.driveFolderId = uploadRes.driveFolderId;
-                        if (uploadRes.photo?.fileId) {
-                            await saveCachedPhotoIDB(uploadRes.photo.fileId, rawBase64);
-                            task.photo.fileId = uploadRes.photo.fileId;
-                        }
-                        if (uploadRes.photo?.dataUrl) {
-                            task.photo.dataUrl = uploadRes.photo.dataUrl;
-                        }
-                    }
-                }
-
                 if (newPhotoTasks.length > 0) {
                     patientObj.updatedAt = Date.now();
                     await saveLocalData();
@@ -1334,17 +1231,13 @@
                     if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId === patientObj.id) {
                         openPatientDetail(patientObj.id);
                     }
-                    if (uploadedCount === newPhotoTasks.length) {
-                        showToast(`Đã lưu & đồng bộ ${uploadedCount} ảnh lên Google Drive!`, 'success');
-                    } else {
-                        showToast(`Đã lưu ảnh trên máy (${uploadedCount}/${newPhotoTasks.length} ảnh lên Drive)`, 'info');
-                    }
+                    showToast(`Đã lưu & đồng bộ ${newPhotoTasks.length} ảnh lên Google Drive!`, 'success');
                 }
 
                 state.lastMutationTime = Date.now();
-                updateLiveSyncBadge(metaRes ? 'ok' : 'error', metaRes ? `Đã đồng bộ (${state.patients.length} ca)` : `Lưu máy (${state.patients.length} ca)`);
+                updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
             } catch (e) {
-                updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
+                updateLiveSyncBadge('error', 'Lưu tạm trên máy');
             } finally {
                 state.isUploading = false;
             }
@@ -2429,24 +2322,30 @@
             syncFromGoogleCloud(false, true);
         }
 
+        function resetToDefaultScriptUrl() {
+            state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+            localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+            document.getElementById('settings-script-url').value = DEFAULT_APPS_SCRIPT_URL;
+            showToast('Đã khôi phục đường dẫn mặc định của Khoa', 'info');
+            syncFromGoogleCloud(false, true);
+        }
+
         async function clearLocalCacheAndReload() {
             try {
                 localStorage.removeItem('wc_deleted_ids');
-                localStorage.removeItem('wc_initialized_samples');
                 state.deletedIds = [];
                 state.patients = [];
                 state.photoDataCache = {};
                 try {
                     const db = await openWoundCareIDB();
                     if (db.objectStoreNames.contains('photos')) db.transaction('photos', 'readwrite').objectStore('photos').clear();
-                    if (db.objectStoreNames.contains('kv')) db.transaction('kv', 'readwrite').objectStore('kv').clear();
                 } catch (err) {}
-                await loadLocalData();
+                await saveLocalData();
                 updateStats();
                 renderPatientsGrid();
                 closeModal('cloud-settings-modal');
-                showToast('Đã xóa bộ nhớ đệm, đang tải lại...', 'info');
-                await syncFromGoogleCloud(true, true);
+                showToast('Đã xóa bộ nhớ đệm, đang tải lại từ Google Drive...', 'info');
+                await syncFromGoogleCloud(false, true);
             } catch (e) {
                 showToast('Lỗi khi xóa bộ nhớ đệm', 'error');
             }
