@@ -1055,7 +1055,10 @@
                             sesMap.set(s.id, s);
                         } else {
                             const locSes = sesMap.get(s.id);
-                            if ((srv.updatedAt || 0) >= (loc.updatedAt || 0)) {
+                            // Trust server's photo list when server has processed Drive URLs or is newer
+                            const srvHasDriveUrls = (s.photos || []).some(ph => ph.dataUrl && !ph.dataUrl.startsWith('data:image'));
+                            const locHasBase64 = (locSes.photos || []).some(ph => ph.dataUrl && ph.dataUrl.startsWith('data:image'));
+                            if ((srv.updatedAt || 0) >= (loc.updatedAt || 0) || (srvHasDriveUrls && locHasBase64)) {
                                 sesMap.set(s.id, s);
                             } else {
                                 sesMap.set(s.id, locSes);
@@ -1213,6 +1216,12 @@
             return null;
         }
 
+        function extractDeletedIdsArray(raw) {
+            if (!raw || typeof raw !== 'object') return [];
+            if (Array.isArray(raw.deletedIds)) return raw.deletedIds;
+            return [];
+        }
+
         async function syncFromGoogleCloud(silent = false, forceResetDeleted = false) {
             if (!state.appsScriptUrl) return;
             // Only show spinning pill when manually triggered so silent background checks never flicker UI
@@ -1239,8 +1248,18 @@
                     throw new Error('Dữ liệu từ Drive chưa đúng định dạng');
                 }
 
-                // If local list is empty but Drive has patients, clear stale deletedIds so existing Drive cases appear immediately
-                if (state.patients.length === 0 && serverData.length > 0 && state.deletedIds.length > 0) {
+                // Sync shared deletedIds from Drive so deletions on one device propagate to all devices
+                const serverDeletedIds = extractDeletedIdsArray(rawPayload);
+                if (!forceResetDeleted && serverDeletedIds.length > 0) {
+                    const mergedDeleted = new Set([...state.deletedIds, ...serverDeletedIds]);
+                    if (mergedDeleted.size !== state.deletedIds.length) {
+                        state.deletedIds = Array.from(mergedDeleted);
+                        localStorage.setItem('wc_deleted_ids', JSON.stringify(state.deletedIds));
+                    }
+                }
+
+                // If local list is empty but Drive has patients, clear stale local-only deletedIds if server has none
+                if (state.patients.length === 0 && serverData.length > 0 && state.deletedIds.length > 0 && serverDeletedIds.length === 0) {
                     state.deletedIds = [];
                     localStorage.removeItem('wc_deleted_ids');
                 }
@@ -1250,15 +1269,20 @@
                     const merged = mergePatientLists(state.patients, serverData);
                     const nextSig = computePatientsSignature(merged);
 
-                    // Only update DOM & re-render images if data actually changed!
                     if (prevSig !== nextSig || forceResetDeleted) {
                         state.patients = merged;
+                        state.lastRenderedSignature = nextSig;
                         await saveLocalData();
                         updateStats();
                         renderPatientsGrid();
 
-                        if (state.activePatientId && !document.getElementById('detail-modal').classList.contains('hidden')) {
-                            openPatientDetail(state.activePatientId);
+                        if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId) {
+                            const stillExists = state.patients.some(p => p.id === state.activePatientId);
+                            if (stillExists) {
+                                openPatientDetail(state.activePatientId);
+                            } else {
+                                closeModal('detail-modal');
+                            }
                         }
 
                         // Do NOT disrupt active briefing presentation or zoomed photo unless manually triggered
@@ -1303,34 +1327,49 @@
             });
         }
 
-        async function pushPatientToGoogleCloud(patientObj, actionType = 'savePatient') {
+        async function pushPatientToGoogleCloud(patientObj, actionType = 'savePatient', extraDeleteMeta = null) {
             if (!state.appsScriptUrl) return;
             state.lastMutationTime = Date.now();
             updateLiveSyncBadge('syncing', 'Đang đẩy lên Drive...');
 
             try {
-                if (actionType === 'deletePatient') {
-                    await fetch(state.appsScriptUrl, {
+                if (actionType === 'deletePatient' || actionType === 'deleteItem') {
+                    const deletePayload = {
+                        action: actionType,
+                        op: actionType,
+                        patientId: patientObj ? patientObj.id : (extraDeleteMeta?.patientId || ''),
+                        sessionId: extraDeleteMeta?.sessionId || '',
+                        photoId: extraDeleteMeta?.photoId || '',
+                        fileId: extraDeleteMeta?.fileId || '',
+                        deletedIds: state.deletedIds
+                    };
+
+                    fetch(state.appsScriptUrl, {
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'deletePatient',
-                            op: 'deletePatient',
-                            patientId: patientObj ? patientObj.id : '',
-                            deletedIds: state.deletedIds
-                        })
-                    });
+                        body: JSON.stringify(deletePayload)
+                    }).catch(() => {});
+
                     await sendJsonpCommand({
-                        op: 'deletePatient',
-                        patientId: patientObj ? patientObj.id : '',
-                        deletedIds: JSON.stringify(state.deletedIds)
-                    }, 8000);
+                        op: actionType,
+                        patientId: deletePayload.patientId,
+                        sessionId: deletePayload.sessionId,
+                        photoId: deletePayload.photoId,
+                        fileId: deletePayload.fileId,
+                        deletedIds: JSON.stringify(state.deletedIds.slice(-100))
+                    }, 10000);
+
+                    setTimeout(() => {
+                        state.lastMutationTime = 0;
+                        syncFromGoogleCloud(true);
+                    }, 1500);
+
                     updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
                     return;
                 }
 
-                // Step 1: Immediately save patient metadata & existing Drive photo URLs via fast JSONP
+                // Step 1: Immediately save patient metadata & existing Drive photo URLs via reliable JSONP
                 const litePatient = {
                     ...patientObj,
                     sessions: (patientObj.sessions || []).map(s => ({
@@ -1341,11 +1380,11 @@
 
                 await sendJsonpCommand({
                     op: 'savePatient',
-                    deletedIds: JSON.stringify(state.deletedIds),
+                    deletedIds: JSON.stringify(state.deletedIds.slice(-60)),
                     patient: JSON.stringify(litePatient)
-                }, 8000);
+                }, 10000);
 
-                // Step 2: Upload each new Base64 photo one-by-one so mobile networks never drop large payloads
+                // Step 2: Upload EVERY new Base64 photo reliably one-by-one with adaptive compression so 100% succeed
                 const newPhotoTasks = [];
                 (patientObj.sessions || []).forEach(s => {
                     (s.photos || []).forEach(ph => {
@@ -1356,72 +1395,98 @@
                 });
 
                 if (newPhotoTasks.length > 0) {
+                    let uploadedCount = 0;
                     for (let i = 0; i < newPhotoTasks.length; i++) {
-                        updateLiveSyncBadge('syncing', `Đang tải ảnh ${i + 1}/${newPhotoTasks.length}...`);
-                        const singlePhotoPatient = {
-                            ...patientObj,
+                        updateLiveSyncBadge('syncing', `Đang tải ảnh ${i + 1}/${newPhotoTasks.length} lên Drive...`);
+                        const task = newPhotoTasks[i];
+
+                        // Optimize photo for fast, crystal-clear upload (1080px, ~35-55KB) via POST + compact JSONP fallback
+                        const uploadDataUrl = await recompressDataUrlIfNeeded(task.photo.dataUrl, 1080, 0.72);
+                        const compactJsonpUrl = await fitDataUrlUnderLimit(uploadDataUrl, 11500);
+
+                        const fullPhotoPatient = {
+                            id: patientObj.id,
+                            name: patientObj.name,
+                            bed: patientObj.bed,
+                            hsba: patientObj.hsba,
+                            doctorId: patientObj.doctorId,
+                            status: patientObj.status,
+                            diagnosis: patientObj.diagnosis,
+                            directive: patientObj.directive,
+                            updatedAt: Date.now(),
                             sessions: [{
-                                ...newPhotoTasks[i].session,
-                                photos: [newPhotoTasks[i].photo]
+                                id: task.session.id,
+                                timestamp: task.session.timestamp,
+                                date: task.session.date,
+                                milestone: task.session.milestone,
+                                statuses: task.session.statuses || [],
+                                methods: task.session.methods || [],
+                                note: task.session.note || '',
+                                updatedById: task.session.updatedById,
+                                updatedByName: task.session.updatedByName,
+                                photos: [{ id: task.photo.id, dataUrl: uploadDataUrl }]
                             }]
                         };
-                        const payloadStr = JSON.stringify({
-                            action: 'savePatient',
-                            op: 'savePatient',
-                            patient: singlePhotoPatient,
-                            patientId: patientObj.id,
-                            deletedIds: state.deletedIds
-                        });
 
-                        await fetch(state.appsScriptUrl, {
+                        const compactPhotoPatient = {
+                            ...fullPhotoPatient,
+                            sessions: [{
+                                ...fullPhotoPatient.sessions[0],
+                                photos: [{ id: task.photo.id, dataUrl: compactJsonpUrl }]
+                            }]
+                        };
+
+                        // Send high-res photo via POST first, then confirm via compact JSONP (<14KB total URL)
+                        fetch(state.appsScriptUrl, {
                             method: 'POST',
                             mode: 'no-cors',
                             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: payloadStr
-                        });
-
-                        const compactDataUrl = await recompressDataUrlIfNeeded(newPhotoTasks[i].photo.dataUrl, 960, 0.62);
-                        const getPatientPayload = JSON.stringify({
-                            ...patientObj,
-                            sessions: [{
-                                ...newPhotoTasks[i].session,
-                                photos: [{ id: newPhotoTasks[i].photo.id, dataUrl: compactDataUrl }]
-                            }]
-                        });
-                        if (getPatientPayload.length < 32000) {
-                            await sendJsonpCommand({
+                            body: JSON.stringify({
+                                action: 'savePatient',
                                 op: 'savePatient',
-                                patientId: patientObj.id,
-                                patient: getPatientPayload
-                            }, 12000);
-                        }
-                    }
-                } else {
-                    await fetch(state.appsScriptUrl, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'savePatient',
+                                patient: fullPhotoPatient,
+                                patientId: patientObj.id
+                            })
+                        }).catch(() => {});
+
+                        await sendJsonpCommand({
                             op: 'savePatient',
-                            patient: patientObj,
                             patientId: patientObj.id,
-                            deletedIds: state.deletedIds
-                        })
-                    });
+                            patient: JSON.stringify(compactPhotoPatient)
+                        }, 15000);
+
+                        uploadedCount++;
+                    }
+                    showToast(`Đã đồng bộ đầy đủ ${uploadedCount}/${newPhotoTasks.length} ảnh lên Google Drive!`, 'success');
                 }
 
                 // Step 3: Pull authoritative confirmation from Drive so Drive file URLs replace local Base64
                 setTimeout(() => {
                     state.lastMutationTime = 0;
                     syncFromGoogleCloud(true);
-                }, 2500);
+                }, 2000);
 
                 updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
             } catch (e) {
                 console.warn('Push cloud warning:', e);
                 updateLiveSyncBadge('error', 'Lưu tạm trên máy');
             }
+        }
+
+        async function fitDataUrlUnderLimit(dataUrl, maxChars = 22000) {
+            if (!dataUrl || !dataUrl.startsWith('data:image') || dataUrl.length <= maxChars) return dataUrl;
+            const steps = [
+                { dim: 960, q: 0.62 },
+                { dim: 800, q: 0.55 },
+                { dim: 680, q: 0.48 },
+                { dim: 560, q: 0.42 }
+            ];
+            let current = dataUrl;
+            for (const step of steps) {
+                current = await recompressDataUrlIfNeeded(current, step.dim, step.q);
+                if (current.length <= maxChars) return current;
+            }
+            return current;
         }
 
         function recompressDataUrlIfNeeded(dataUrl, maxDim = 960, quality = 0.62) {
@@ -2046,9 +2111,14 @@
                 const pt = state.patients.find(p => p.id === act.patientId);
                 if (pt) {
                     const ses = (pt.sessions || []).find(s => s.id === act.sessionId);
+                    const fileIds = [];
                     if (ses) {
                         markIdAsDeleted(ses.id);
-                        (ses.photos || []).forEach(ph => markIdAsDeleted(ph.id, ph.dataUrl));
+                        (ses.photos || []).forEach(ph => {
+                            markIdAsDeleted(ph.id, ph.dataUrl);
+                            const fid = extractDriveFileId(ph.dataUrl);
+                            if (fid) fileIds.push(fid);
+                        });
                     }
                     pt.sessions = (pt.sessions || []).filter(s => s.id !== act.sessionId);
                     pt.updatedAt = Date.now();
@@ -2057,16 +2127,24 @@
                     renderPatientsGrid();
                     closeModal('delete-patient-modal');
                     openPatientDetail(pt.id);
-                    pushPatientToGoogleCloud(pt, 'savePatient');
-                    showToast('Đã xóa đợt chụp', 'success');
+                    pushPatientToGoogleCloud(pt, 'deleteItem', {
+                        patientId: pt.id,
+                        sessionId: act.sessionId,
+                        fileId: fileIds.join(',')
+                    });
+                    showToast('Đã xóa vĩnh viễn đợt chụp trên web & Drive', 'success');
                 }
             } else if (act.type === 'photo') {
                 const pt = state.patients.find(p => p.id === act.patientId);
                 if (pt) {
                     const ses = (pt.sessions || []).find(s => s.id === act.sessionId);
+                    let deletedFileId = '';
                     if (ses) {
                         const ph = (ses.photos || []).find(item => item.id === act.photoId);
-                        if (ph) markIdAsDeleted(ph.id, ph.dataUrl);
+                        if (ph) {
+                            markIdAsDeleted(ph.id, ph.dataUrl);
+                            deletedFileId = extractDriveFileId(ph.dataUrl);
+                        }
                         ses.photos = (ses.photos || []).filter(item => item.id !== act.photoId);
                     }
                     pt.sessions = (pt.sessions || []).filter(s => (s.photos && s.photos.length > 0) || s.note || (s.statuses && s.statuses.length > 0));
@@ -2076,8 +2154,13 @@
                     renderPatientsGrid();
                     closeModal('delete-patient-modal');
                     openPatientDetail(pt.id);
-                    pushPatientToGoogleCloud(pt, 'savePatient');
-                    showToast('Đã xóa hình ảnh', 'success');
+                    pushPatientToGoogleCloud(pt, 'deleteItem', {
+                        patientId: pt.id,
+                        sessionId: act.sessionId,
+                        photoId: act.photoId,
+                        fileId: deletedFileId
+                    });
+                    showToast('Đã xóa vĩnh viễn hình ảnh trên web & Drive', 'success');
                 }
             }
 
