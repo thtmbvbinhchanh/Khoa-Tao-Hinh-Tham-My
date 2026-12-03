@@ -1081,7 +1081,8 @@
                     byKey.set(key, {
                         ...secondary,
                         ...primary,
-                        diagnosis: (primary.diagnosis && primary.diagnosis !== 'Hồ sơ khôi phục từ Google Drive Khoa')
+                        driveFolderId: primary.driveFolderId || secondary.driveFolderId || '',
+                        diagnosis: (primary.diagnosis && primary.diagnosis !== 'Hồ sơ khôi phục từ Google Drive Khoa' && primary.diagnosis !== 'Hồ sơ đồng bộ từ Google Drive Khoa')
                             ? primary.diagnosis
                             : (secondary.diagnosis || primary.diagnosis),
                         bed: primary.bed || secondary.bed,
@@ -1114,10 +1115,11 @@
                             sesMap.set(s.id, s);
                         } else {
                             const locSes = sesMap.get(s.id);
-                            // Trust server's photo list when server has processed Drive URLs or is newer
+                            // Trust server's photo list when server has processed Drive URLs or more photos
                             const srvHasDriveUrls = (s.photos || []).some(ph => ph.dataUrl && !ph.dataUrl.startsWith('data:image'));
                             const locHasBase64 = (locSes.photos || []).some(ph => ph.dataUrl && ph.dataUrl.startsWith('data:image'));
-                            if ((srv.updatedAt || 0) >= (loc.updatedAt || 0) || (srvHasDriveUrls && locHasBase64)) {
+                            const srvHasMorePhotos = (s.photos || []).length > (locSes.photos || []).length;
+                            if ((srv.updatedAt || 0) >= (loc.updatedAt || 0) || (srvHasDriveUrls && locHasBase64) || srvHasMorePhotos) {
                                 sesMap.set(s.id, s);
                             } else {
                                 sesMap.set(s.id, locSes);
@@ -1125,15 +1127,25 @@
                         }
                     });
                     const mergedSessions = Array.from(sesMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-                    const srvNewer = (srv.updatedAt || 0) >= (loc.updatedAt || 0);
+                    const srvPhotoTotal = (srv.sessions || []).reduce((sum, s) => sum + (s.photos ? s.photos.length : 0), 0);
+                    const locPhotoTotal = (loc.sessions || []).reduce((sum, s) => sum + (s.photos ? s.photos.length : 0), 0);
+                    const srvNewer = (srv.updatedAt || 0) >= (loc.updatedAt || 0) || srvPhotoTotal > locPhotoTotal;
                     const primaryMeta = srvNewer ? srv : loc;
 
                     map.set(srv.id, {
                         ...loc,
                         ...primaryMeta,
+                        driveFolderId: srv.driveFolderId || loc.driveFolderId || '',
                         updatedAt: Math.max(loc.updatedAt || 0, srv.updatedAt || 0),
                         sessions: mergedSessions
                     });
+                }
+            });
+
+            // Never drop a locally created/updated patient that hasn't finished uploading to Drive yet
+            filterDeletedFromList(localList, deletedSet).forEach(loc => {
+                if (!map.has(loc.id)) {
+                    map.set(loc.id, loc);
                 }
             });
 
@@ -1473,28 +1485,29 @@
                         const compactJsonpUrl = await fitDataUrlUnderLimit(uploadDataUrl, 11500);
 
                         const compactPhotoPatient = {
-                            id: patientObj.id,
-                            name: patientObj.name,
-                            bed: patientObj.bed,
-                            hsba: patientObj.hsba,
-                            doctorId: patientObj.doctorId,
-                            status: patientObj.status,
-                            diagnosis: patientObj.diagnosis,
-                            directive: patientObj.directive,
-                            updatedAt: Date.now(),
-                            sessions: [{
-                                id: task.session.id,
-                                timestamp: task.session.timestamp,
-                                date: task.session.date,
-                                milestone: task.session.milestone,
-                                statuses: task.session.statuses || [],
-                                methods: task.session.methods || [],
-                                note: task.session.note || '',
-                                updatedById: task.session.updatedById,
-                                updatedByName: task.session.updatedByName,
-                                photos: [{ id: task.photo.id, dataUrl: compactJsonpUrl }]
-                            }]
-                        };
+                        id: patientObj.id,
+                        driveFolderId: patientObj.driveFolderId || '',
+                        name: patientObj.name,
+                        bed: patientObj.bed,
+                        hsba: patientObj.hsba,
+                        doctorId: patientObj.doctorId,
+                        status: patientObj.status,
+                        diagnosis: patientObj.diagnosis,
+                        directive: patientObj.directive,
+                        updatedAt: Date.now(),
+                        sessions: [{
+                            id: task.session.id,
+                            timestamp: task.session.timestamp,
+                            date: task.session.date,
+                            milestone: task.session.milestone,
+                            statuses: task.session.statuses || [],
+                            methods: task.session.methods || [],
+                            note: task.session.note || '',
+                            updatedById: task.session.updatedById,
+                            updatedByName: task.session.updatedByName,
+                            photos: [{ id: task.photo.id, dataUrl: compactJsonpUrl }]
+                        }]
+                    };
 
                         // Send via a single verified JSONP request (fallback to POST only if JSONP fails) so Drive never creates duplicate files
                         const jsonpRes = await sendJsonpCommand({
@@ -1582,28 +1595,39 @@
 
         function compressImageFileFast(file, maxDim = 1280, quality = 0.78) {
             return new Promise((resolve, reject) => {
-                const objectUrl = URL.createObjectURL(file);
-                const img = new Image();
-                img.onload = () => {
-                    URL.revokeObjectURL(objectUrl);
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > maxDim || h > maxDim) {
-                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
-                    }
-                    const canvas = document.createElement('canvas');
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
-                    resolve(canvas.toDataURL('image/jpeg', quality));
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const rawDataUrl = ev.target.result;
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            let w = img.width;
+                            let h = img.height;
+                            if (!w || !h) return resolve(rawDataUrl);
+                            if (w > maxDim || h > maxDim) {
+                                if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                                else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, w, h);
+                            const compressed = canvas.toDataURL('image/jpeg', quality);
+                            resolve(compressed && compressed.length > 100 ? compressed : rawDataUrl);
+                        } catch (e) {
+                            resolve(rawDataUrl);
+                        }
+                    };
+                    img.onerror = () => {
+                        // Fallback if browser cannot decode format into canvas: keep raw dataUrl if it is an image
+                        if (rawDataUrl && rawDataUrl.startsWith('data:image')) resolve(rawDataUrl);
+                        else reject(new Error('Không đọc được định dạng ảnh này'));
+                    };
+                    img.src = rawDataUrl;
                 };
-                img.onerror = (err) => {
-                    URL.revokeObjectURL(objectUrl);
-                    reject(err);
-                };
-                img.src = objectUrl;
+                reader.onerror = () => reject(new Error('Lỗi đọc tệp ảnh từ thiết bị'));
+                reader.readAsDataURL(file);
             });
         }
 
@@ -1889,20 +1913,28 @@
             const files = Array.from(event.target.files || []);
             if (files.length === 0) return;
 
+            let addedCount = 0;
             for (const file of files) {
                 try {
                     const dataUrl = await compressImageFileFast(file, 1280, 0.78);
-                    state.updPhotos.push({
-                        id: 'ph-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
-                        dataUrl
-                    });
+                    if (dataUrl && dataUrl.startsWith('data:image')) {
+                        state.updPhotos.push({
+                            id: 'ph-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+                            dataUrl
+                        });
+                        addedCount++;
+                    }
                 } catch (err) {
                     console.warn('Compress error:', err);
                 }
             }
             event.target.value = '';
             renderUpdatePhotosPreview();
-            showToast(`Đã thêm ${files.length} ảnh (Tổng ${state.updPhotos.length} ảnh)`, 'success');
+            if (addedCount > 0) {
+                showToast(`Đã thêm ${addedCount} ảnh (Tổng ${state.updPhotos.length} ảnh)`, 'success');
+            } else {
+                showToast('Không thể đọc ảnh này trên trình duyệt, vui lòng thử chụp lại hoặc chọn ảnh JPG/PNG', 'error');
+            }
         }
 
         function renderUpdatePhotosPreview() {
