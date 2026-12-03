@@ -1163,7 +1163,11 @@
                 const params = { _t: Date.now() };
                 if (forceResetDeleted) params.deepScan = '1';
 
-                const rawPayload = await sendJsonpGet(params, 12000);
+                let rawPayload = await sendJsonpGet(params, 15000);
+                if (!rawPayload) {
+                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${forceResetDeleted ? '&deepScan=1' : ''}`, { redirect: 'follow' });
+                    rawPayload = await resp.json();
+                }
                 if (!rawPayload) throw new Error('Chưa kết nối được Apps Script');
 
                 const serverData = Array.isArray(rawPayload) ? rawPayload : (rawPayload?.db || rawPayload?.patients || rawPayload?.data || null);
