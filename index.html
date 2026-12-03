@@ -864,16 +864,50 @@
         // ================= INDEXED DB STORAGE =================
         function openWoundCareIDB() {
             return new Promise((resolve, reject) => {
-                const req = indexedDB.open('WoundCareKhoaDB', 2);
+                const req = indexedDB.open('WoundCareKhoaDB', 3);
                 req.onupgradeneeded = (e) => {
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains('kv')) {
                         db.createObjectStore('kv');
                     }
+                    if (!db.objectStoreNames.contains('photos')) {
+                        db.createObjectStore('photos');
+                    }
                 };
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => reject(req.error);
             });
+        }
+
+        async function saveCachedPhotoIDB(fileId, dataUrl) {
+            if (!fileId || !dataUrl || !dataUrl.startsWith('data:image')) return;
+            try {
+                const db = await openWoundCareIDB();
+                const tx = db.transaction('photos', 'readwrite');
+                tx.objectStore('photos').put(dataUrl, fileId);
+            } catch (e) {}
+        }
+
+        async function loadAllCachedPhotosIDB() {
+            try {
+                const db = await openWoundCareIDB();
+                if (!db.objectStoreNames.contains('photos')) return;
+                const tx = db.transaction('photos', 'readonly');
+                const store = tx.objectStore('photos');
+                const keys = await new Promise((res) => {
+                    const r = store.getAllKeys();
+                    r.onsuccess = () => res(r.result || []);
+                    r.onerror = () => res([]);
+                });
+                const vals = await new Promise((res) => {
+                    const r = store.getAll();
+                    r.onsuccess = () => res(r.result || []);
+                    r.onerror = () => res([]);
+                });
+                keys.forEach((k, idx) => {
+                    if (k && vals[idx]) state.photoDataCache[k] = vals[idx];
+                });
+            } catch (e) {}
         }
 
         async function saveLocalData() {
@@ -1107,7 +1141,9 @@
         }
 
         // ================= DRIVE IMAGE URL & FALLBACK LOADER =================
-        function normalizeDriveImageUrl(url, size = 'w1200') {
+        const pendingPhotoFetches = new Map();
+
+        function normalizeDriveImageUrl(url, size = 'w1000') {
             if (!url) return '';
             if (url.startsWith('data:image') || url.startsWith('blob:')) return url;
             const fileId = extractDriveFileId(url);
@@ -1115,7 +1151,9 @@
                 if (state.photoDataCache && state.photoDataCache[fileId]) {
                     return state.photoDataCache[fileId];
                 }
-                return `https://drive.google.com/thumbnail?id=${fileId}&sz=${size}`;
+                // Use fast CDN endpoint first; if blocked by mobile Safari/Zalo, onerror immediately loads via Apps Script & caches to IDB
+                const numWidth = String(size).replace(/\D/g, '') || '1000';
+                return `https://lh3.googleusercontent.com/d/${fileId}=w${numWidth}`;
             }
             return url;
         }
@@ -1133,15 +1171,19 @@
 
             if (step === 0) {
                 imgEl.dataset.retryStep = '1';
-                imgEl.src = `https://lh3.googleusercontent.com/d/${fileId}`;
-            } else if (step === 1) {
+                imgEl.src = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
+            } else if (step === 1 && state.appsScriptUrl) {
                 imgEl.dataset.retryStep = '2';
-                imgEl.src = `https://drive.google.com/uc?export=view&id=${fileId}`;
-            } else if (step === 2 && state.appsScriptUrl) {
-                imgEl.dataset.retryStep = '3';
-                fetchPhotoViaAppsScript(fileId).then(dataUrl => {
+                // Fetch directly from Apps Script and cache in IndexedDB so it never shows '?' again on this device
+                let reqPromise = pendingPhotoFetches.get(fileId);
+                if (!reqPromise) {
+                    reqPromise = fetchPhotoViaAppsScript(fileId).finally(() => pendingPhotoFetches.delete(fileId));
+                    pendingPhotoFetches.set(fileId, reqPromise);
+                }
+                reqPromise.then(dataUrl => {
                     if (dataUrl) {
                         state.photoDataCache[fileId] = dataUrl;
+                        saveCachedPhotoIDB(fileId, dataUrl);
                         imgEl.src = dataUrl;
                     }
                 }).catch(() => {});
@@ -1200,7 +1242,7 @@
             }
         }
 
-        function fetchCloudViaJsonp(url) {
+        function fetchCloudViaJsonp(url, extraParams = '') {
             return new Promise((resolve, reject) => {
                 const cbName = 'cb_sync_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                 const script = document.createElement('script');
@@ -1218,7 +1260,7 @@
                 };
 
                 const sep = url.includes('?') ? '&' : '?';
-                script.src = `${url}${sep}callback=${cbName}&_t=${Date.now()}`;
+                script.src = `${url}${sep}callback=${cbName}${extraParams}&_t=${Date.now()}`;
                 script.onerror = () => {
                     clearTimeout(timer);
                     delete window[cbName];
@@ -1261,10 +1303,11 @@
 
             try {
                 let rawPayload = null;
+                const extraQuery = forceResetDeleted ? '&deepScan=1' : '';
                 try {
-                    rawPayload = await fetchCloudViaJsonp(state.appsScriptUrl);
+                    rawPayload = await fetchCloudViaJsonp(state.appsScriptUrl, extraQuery);
                 } catch (jsonpErr) {
-                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}`, { redirect: 'follow' });
+                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${extraQuery}`, { redirect: 'follow' });
                     rawPayload = await resp.json();
                 }
 
@@ -2645,6 +2688,12 @@
                 state.deletedIds = [];
                 state.patients = [];
                 state.photoDataCache = {};
+                try {
+                    const db = await openWoundCareIDB();
+                    if (db.objectStoreNames.contains('photos')) {
+                        db.transaction('photos', 'readwrite').objectStore('photos').clear();
+                    }
+                } catch (err) {}
                 await saveLocalData();
                 updateStats();
                 renderPatientsGrid();
@@ -2734,6 +2783,7 @@
             initPrivacyCanvasEvents();
             lucide.createIcons();
 
+            await loadAllCachedPhotosIDB();
             await loadLocalData();
             updateStats();
             renderPatientsGrid();
@@ -2741,12 +2791,12 @@
             // Immediately fetch latest data from Google Drive Khoa
             await syncFromGoogleCloud(state.patients.length > 0);
 
-            // Auto-sync every 8 seconds when tab is visible so all devices stay live
+            // Auto-sync every 10 seconds when tab is visible so all devices stay live without slowing mobile
             setInterval(() => {
                 if (!document.hidden) {
                     syncFromGoogleCloud(true);
                 }
-            }, 8000);
+            }, 10000);
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) {
