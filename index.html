@@ -1290,71 +1290,108 @@
                     }))
                 };
 
-                const metaRes = await postToAppsScript({
-                    op: 'savePatient',
-                    deletedIds: state.deletedIds.slice(-100),
-                    patient: litePatient
-                }, 20000);
-
-                if (metaRes?.patient?.driveFolderId) {
-                    patientObj.driveFolderId = metaRes.patient.driveFolderId;
-                }
-
-                const newPhotoTasks = [];
+                // Gom nhóm các ảnh mới theo từng đợt khám (session) để gửi 1 lần duy nhất
+                const sessionsWithNewPhotos = [];
                 (patientObj.sessions || []).forEach(s => {
-                    (s.photos || []).forEach(ph => {
-                        if (ph.dataUrl && ph.dataUrl.startsWith('data:image')) {
-                            newPhotoTasks.push({ session: s, photo: ph });
-                        }
-                    });
+                    const newPhotos = (s.photos || []).filter(ph => ph.dataUrl && ph.dataUrl.startsWith('data:image'));
+                    if (newPhotos.length > 0) {
+                        sessionsWithNewPhotos.push({ session: s, newPhotos });
+                    }
                 });
 
-                for (let i = 0; i < newPhotoTasks.length; i++) {
+                // Nếu không có ảnh mới, chỉ cần lưu thông tin hành chính/chỉ đạo
+                if (sessionsWithNewPhotos.length === 0) {
+                    const metaRes = await postToAppsScript({
+                        op: 'savePatient',
+                        deletedIds: state.deletedIds.slice(-100),
+                        patient: litePatient
+                    }, 18000);
+                    if (metaRes?.patient?.driveFolderId) {
+                        patientObj.driveFolderId = metaRes.patient.driveFolderId;
+                        await saveLocalData();
+                    }
                     state.lastMutationTime = Date.now();
-                    updateLiveSyncBadge('syncing', `Đang tải ảnh ${i + 1}/${newPhotoTasks.length} lên Drive...`);
-                    const task = newPhotoTasks[i];
-                    const rawBase64 = task.photo.dataUrl;
-                    await saveCachedPhotoIDB(task.photo.id, rawBase64);
+                    updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
+                    return;
+                }
 
-                    const uploadRes = await postToAppsScript({
-                        op: 'uploadPhoto',
+                // Có ảnh mới: gửi cả đợt ảnh theo lô (batch) thay vì gửi lắt nhắt từng tấm
+                let totalUploaded = 0;
+                for (let sIdx = 0; sIdx < sessionsWithNewPhotos.length; sIdx++) {
+                    const { session, newPhotos } = sessionsWithNewPhotos[sIdx];
+                    state.lastMutationTime = Date.now();
+                    updateLiveSyncBadge('syncing', `Đang tải ${newPhotos.length} ảnh lên Drive...`);
+
+                    for (const ph of newPhotos) {
+                        await saveCachedPhotoIDB(ph.id, ph.dataUrl);
+                    }
+
+                    const batchRes = await postToAppsScript({
+                        op: 'uploadSessionBatch',
                         patientId: patientObj.id,
                         patientMeta: litePatient,
-                        sessionId: task.session.id,
-                        milestone: task.session.milestone || 'CapNhat',
+                        sessionId: session.id,
+                        milestone: session.milestone || 'CapNhat',
                         sessionMeta: {
-                            id: task.session.id,
-                            timestamp: task.session.timestamp,
-                            date: task.session.date,
-                            milestone: task.session.milestone,
-                            statuses: task.session.statuses || [],
-                            methods: task.session.methods || [],
-                            note: task.session.note || '',
-                            updatedById: task.session.updatedById,
-                            updatedByName: task.session.updatedByName,
-                            photos: []
+                            id: session.id,
+                            timestamp: session.timestamp,
+                            date: session.date,
+                            milestone: session.milestone,
+                            statuses: session.statuses || [],
+                            methods: session.methods || [],
+                            note: session.note || '',
+                            updatedById: session.updatedById,
+                            updatedByName: session.updatedByName
                         },
-                        photo: { id: task.photo.id, dataUrl: rawBase64 }
-                    }, 30000);
+                        photos: newPhotos.map(ph => ({ id: ph.id, dataUrl: ph.dataUrl }))
+                    }, 35000);
 
-                    if (uploadRes?.status === 'ok' && uploadRes.photo) {
-                        if (uploadRes.driveFolderId) patientObj.driveFolderId = uploadRes.driveFolderId;
-                        if (uploadRes.photo.fileId) {
-                            await saveCachedPhotoIDB(uploadRes.photo.fileId, rawBase64);
-                            task.photo.fileId = uploadRes.photo.fileId;
+                    if (batchRes?.status === 'ok' && Array.isArray(batchRes.photos)) {
+                        if (batchRes.driveFolderId) patientObj.driveFolderId = batchRes.driveFolderId;
+                        for (const srvPh of batchRes.photos) {
+                            const localPh = newPhotos.find(p => p.id === srvPh.id);
+                            if (localPh) {
+                                if (srvPh.fileId) {
+                                    await saveCachedPhotoIDB(srvPh.fileId, localPh.dataUrl);
+                                    localPh.fileId = srvPh.fileId;
+                                }
+                                if (srvPh.dataUrl) localPh.dataUrl = srvPh.dataUrl;
+                                totalUploaded++;
+                            }
                         }
-                        task.photo.dataUrl = uploadRes.photo.dataUrl;
+                    } else {
+                        // Fallback tải lẻ từng ảnh nếu lô quá nặng
+                        for (const ph of newPhotos) {
+                            const singleRes = await postToAppsScript({
+                                op: 'uploadPhoto',
+                                patientId: patientObj.id,
+                                patientMeta: litePatient,
+                                sessionId: session.id,
+                                milestone: session.milestone || 'CapNhat',
+                                sessionMeta: { ...session, photos: [] },
+                                photo: { id: ph.id, dataUrl: ph.dataUrl }
+                            }, 25000);
+                            if (singleRes?.status === 'ok' && singleRes.photo) {
+                                if (singleRes.driveFolderId) patientObj.driveFolderId = singleRes.driveFolderId;
+                                if (singleRes.photo.fileId) {
+                                    await saveCachedPhotoIDB(singleRes.photo.fileId, ph.dataUrl);
+                                    ph.fileId = singleRes.photo.fileId;
+                                }
+                                ph.dataUrl = singleRes.photo.dataUrl;
+                                totalUploaded++;
+                            }
+                        }
                     }
                 }
 
-                if (newPhotoTasks.length > 0) {
+                if (totalUploaded > 0) {
                     patientObj.updatedAt = Date.now();
                     await saveLocalData();
                     renderPatientsGrid();
                     if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId === patientObj.id) {
                         openPatientDetail(patientObj.id);
                     }
-                    showToast(`Đã lưu & đồng bộ ${newPhotoTasks.length} ảnh lên Google Drive!`, 'success');
+                    showToast(`Đã lưu & đồng bộ nhanh ${totalUploaded} ảnh lên Google Drive!`, 'success');
                 }
 
                 state.lastMutationTime = Date.now();
@@ -1366,7 +1403,7 @@
             }
         }
 
-        function compressImageSinglePass(file, maxDim = 1200, quality = 0.78) {
+        function compressImageSinglePass(file, maxDim = 1024, quality = 0.72) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
@@ -1657,7 +1694,7 @@
             let addedCount = 0;
             for (const file of files) {
                 try {
-                    const dataUrl = await compressImageSinglePass(file, 1200, 0.78);
+                    const dataUrl = await compressImageSinglePass(file, 1024, 0.72);
                     if (dataUrl && dataUrl.startsWith('data:image')) {
                         const photoId = 'ph-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
                         await saveCachedPhotoIDB(photoId, dataUrl);
