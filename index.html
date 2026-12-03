@@ -288,7 +288,7 @@
         </div>
     </div>
 
-    <!-- ================= MODAL 2: ADD NEW PATIENT / CONSULTATION ================= -->
+    <!-- ================= MODAL 2: ADD / EDIT PATIENT & CONSULTATION ================= -->
     <div id="new-patient-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto animate-fade-in">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -310,9 +310,10 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div class="sm:col-span-2">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên bệnh nhân *</label>
-                        <input type="text" id="np-name" required placeholder="VD: Nguyễn Văn A"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên bệnh nhân (Tự động IN HOA) *</label>
+                        <input type="text" id="np-name" required placeholder="VD: NGUYỄN VĂN A"
+                            oninput="this.value = this.value.toUpperCase()"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold uppercase focus:ring-2 focus:ring-sky-500 focus:outline-none">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Năm sinh</label>
@@ -371,7 +372,7 @@
                         class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">
                         Hủy
                     </button>
-                    <button type="submit"
+                    <button type="submit" id="btn-submit-patient"
                         class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow-sm">
                         Tạo Hồ Sơ &amp; Chụp Ảnh Ngay
                     </button>
@@ -383,15 +384,23 @@
     <!-- ================= MODAL 3: UPDATE WOUND SESSION (ẢNH + VIDEO + NGÀY CHỤP) ================= -->
     <div id="update-modal" class="fixed inset-0 z-[55] hidden bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[94vh] overflow-y-auto animate-fade-in">
-            <div class="flex items-start justify-between border-b border-slate-100 pb-3">
-                <div>
+            <div class="flex items-start justify-between border-b border-slate-100 pb-3 gap-2">
+                <div class="min-w-0">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-sky-600">Cập nhật diễn tiến vết thương</span>
-                    <h2 id="upd-patient-title" class="text-base sm:text-lg font-extrabold text-slate-900">Tên bệnh nhân</h2>
+                    <h2 id="upd-patient-title" class="text-base sm:text-lg font-extrabold text-slate-900 uppercase">TÊN BỆNH NHÂN</h2>
                     <p id="upd-patient-sub" class="text-xs text-slate-500"></p>
                 </div>
-                <button onclick="closeModal('update-modal')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="backToEditPatientInfo()"
+                        title="Quay lại sửa thông tin hành chính / chẩn đoán"
+                        class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1 transition">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                        <span>Sửa thông tin</span>
+                    </button>
+                    <button onclick="closeModal('update-modal')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
             </div>
 
             <!-- Chọn ngày giờ hiển thị cho ảnh/video -->
@@ -478,7 +487,7 @@
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
                 <div class="space-y-1">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 id="det-name" class="text-lg sm:text-xl font-extrabold text-slate-900">Tên bệnh nhân</h2>
+                        <h2 id="det-name" class="text-lg sm:text-xl font-extrabold text-slate-900 uppercase">TÊN BỆNH NHÂN</h2>
                         <span id="det-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700">Đang điều trị</span>
                     </div>
                     <p id="det-meta" class="text-xs text-slate-500 font-medium"></p>
@@ -498,6 +507,12 @@
                             <option value="bs-kim">BS Kim</option>
                         </select>
                     </div>
+
+                    <button onclick="openEditFromDetail()"
+                        class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                        <span>Sửa thông tin</span>
+                    </button>
 
                     <button onclick="openUpdateFromDetail()"
                         class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
@@ -715,10 +730,10 @@
                     class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
                     <i data-lucide="eraser" class="w-4 h-4"></i>
                 </button>
-                <button onclick="shareOrSaveCurrentLightboxPhoto()"
+                <button onclick="shareOrSaveCurrentLightboxPhoto()" title="Lưu ảnh (gồm cả đường mổ hướng dẫn nếu có)"
                     class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                    <span class="hidden sm:inline">Lưu</span>
+                    <span class="hidden sm:inline">Lưu ảnh</span>
                 </button>
                 <button onclick="closeBriefingLightbox()"
                     class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1">
@@ -865,9 +880,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <input type="password" id="cp-old-pass" required placeholder="Mật khẩu hiện tại" autocomplete="current-password"
                         class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <input type="password" id="cp-new-pass" required minlength="4" placeholder="Mật khẩu mới" autocomplete="new-password"
+                    <input type="password" id="cp-new-pass" required minlength="6" placeholder="Mật khẩu mới (≥6 ký tự)" autocomplete="new-password"
                         class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <input type="password" id="cp-confirm-pass" required minlength="4" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password"
+                    <input type="password" id="cp-confirm-pass" required minlength="6" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password"
                         class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
                 </div>
                 <div class="flex justify-end">
@@ -945,6 +960,7 @@
             dischargedLoadedIds: new Set(),
             quickFilter: 'active',
             activePatientId: null,
+            editingPatientId: null,
             updPhotos: [],
             updMilestone: MILESTONES[0],
             updStatuses: [],
@@ -1000,9 +1016,12 @@
             btn.disabled = true;
 
             try {
-                // Kiểm tra email + mật khẩu từ Google Apps Script
-                const res = await sendJsonpGet({ op: 'checkAuth', email, password }, 12000);
-                if (res && res.authorized) {
+                let res = await postToAppsScript({ op: 'authLogin', email, password }, 12000);
+                if (!res || res.opaque) {
+                    res = await sendJsonpGet({ op: 'authLogin', email, password }, 12000);
+                }
+
+                if (res && res.status === 'ok') {
                     state.loggedInEmail = email;
                     localStorage.setItem('wc_logged_email', email);
                     localStorage.setItem('wc_local_pass_' + email, password);
@@ -1015,14 +1034,10 @@
                     updateAuthUI();
                     showToast(isAdminUser() ? 'Đăng nhập thành công với quyền Quản trị Khoa' : `Xin chào ${email}! Đăng nhập thành công`, 'success');
                     await syncFromGoogleCloud(false);
-                } else if (res && res.reason === 'wrong_password') {
-                    errBox.textContent = 'Mật khẩu đăng nhập không chính xác. Vui lòng thử lại hoặc liên hệ Admin đặt lại mật khẩu.';
-                    errBox.classList.remove('hidden');
-                } else if (res && res.reason === 'not_allowed') {
-                    errBox.textContent = 'Tài khoản email này chưa được cấp quyền đăng nhập. Vui lòng liên hệ thtmbvbinhchanh@gmail.com.';
+                } else if (res && res.status === 'denied') {
+                    errBox.textContent = res.message || 'Tài khoản hoặc mật khẩu không chính xác.';
                     errBox.classList.remove('hidden');
                 } else {
-                    // Fallback nếu mất mạng / sandbox
                     const savedLocalPass = localStorage.getItem('wc_local_pass_' + email);
                     const cachedAllowList = JSON.parse(localStorage.getItem('wc_allowed_emails') || '[]');
                     const isAllowedOffline = email === ADMIN_EMAIL || cachedAllowList.includes(email);
@@ -1051,15 +1066,15 @@
             if (newPassword !== confirmPassword) {
                 return showToast('Mật khẩu mới nhập lại không khớp!', 'error');
             }
-            if (newPassword.length < 4) {
-                return showToast('Mật khẩu mới cần tối thiểu 4 ký tự', 'error');
+            if (newPassword.length < 6) {
+                return showToast('Mật khẩu mới cần tối thiểu 6 ký tự', 'error');
             }
 
             const btn = document.getElementById('btn-change-pass');
             if (btn) btn.disabled = true;
 
             try {
-                const res = await sendJsonpGet({
+                const res = await postToAppsScript({
                     op: 'changePassword',
                     email: state.loggedInEmail,
                     oldPassword,
@@ -1100,14 +1115,16 @@
             lucide.createIcons();
         }
 
+        let currentCachedUsersList = [];
         async function loadAuthorizedUsersList() {
             const container = document.getElementById('authorized-users-list');
             container.innerHTML = `<p class="text-xs text-slate-400">Đang tải danh sách...</p>`;
-            const res = await sendJsonpGet({ op: 'manageAuth', actorEmail: state.loggedInEmail, subAction: 'list' }, 12000);
-            const users = (res && Array.isArray(res.users)) ? res.users : [{ email: ADMIN_EMAIL, doctorId: 'bs-loc' }];
-            localStorage.setItem('wc_allowed_emails', JSON.stringify(users.map(u => u.email.toLowerCase())));
+            const res = await sendJsonpGet({ op: 'getUsers' }, 12000);
+            const users = (res && Array.isArray(res.users)) ? res.users : [{ email: ADMIN_EMAIL, doctorId: 'bs-loc', active: true }];
+            currentCachedUsersList = users;
+            localStorage.setItem('wc_allowed_emails', JSON.stringify(users.filter(u => u.active !== false).map(u => u.email.toLowerCase())));
 
-            container.innerHTML = users.map(u => `
+            container.innerHTML = users.filter(u => u.active !== false).map(u => `
                 <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
                     <div class="min-w-0">
                         <p class="font-bold text-slate-800 truncate">${escapeHtml(u.email)}</p>
@@ -1129,10 +1146,9 @@
 
         async function resetUserPasswordToDefault(email) {
             if (!isAdminUser()) return;
-            await sendJsonpGet({
-                op: 'manageAuth',
+            await postToAppsScript({
+                op: 'resetUserPassword',
                 actorEmail: state.loggedInEmail,
-                subAction: 'resetPassword',
                 targetEmail: email
             }, 12000);
             showToast(`Đã đặt lại mật khẩu mặc định cho ${email}`, 'success');
@@ -1144,12 +1160,17 @@
             const doctorId = document.getElementById('grant-doctor-select').value;
             if (!email || !email.includes('@')) return showToast('Vui lòng nhập địa chỉ email hợp lệ', 'error');
 
-            await sendJsonpGet({
-                op: 'manageAuth',
+            const nextUsers = [...currentCachedUsersList.filter(u => u.email.toLowerCase() !== email), {
+                email,
+                name: getDoctorName(doctorId),
+                doctorId,
+                active: true
+            }];
+
+            await postToAppsScript({
+                op: 'saveUsers',
                 actorEmail: state.loggedInEmail,
-                subAction: 'add',
-                targetEmail: email,
-                doctorId
+                users: nextUsers
             }, 12000);
             document.getElementById('grant-email-input').value = '';
             showToast(`Đã cấp quyền đăng nhập cho ${email}`, 'success');
@@ -1158,11 +1179,11 @@
 
         async function revokeUserAccess(email) {
             if (!isAdminUser()) return;
-            await sendJsonpGet({
-                op: 'manageAuth',
+            const nextUsers = currentCachedUsersList.filter(u => u.email.toLowerCase() !== email.toLowerCase());
+            await postToAppsScript({
+                op: 'saveUsers',
                 actorEmail: state.loggedInEmail,
-                subAction: 'remove',
-                targetEmail: email
+                users: nextUsers
             }, 12000);
             showToast(`Đã thu hồi quyền của ${email}`, 'info');
             await loadAuthorizedUsersList();
@@ -1245,6 +1266,10 @@
             return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
         }
 
+        function formatPatientNameUpper(name) {
+            return String(name || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        }
+
         function computePatientsSignature(list) {
             return (list || []).map(p => {
                 const sessionsSig = (p.sessions || []).map(s =>
@@ -1276,6 +1301,7 @@
                 .filter(p => p && p.id && !deletedSet.has(p.id))
                 .map(p => ({
                     ...p,
+                    name: formatPatientNameUpper(p.name),
                     sessions: (p.sessions || [])
                         .filter(s => s && s.id && !deletedSet.has(s.id))
                         .map(s => ({
@@ -1290,6 +1316,31 @@
                 }));
         }
 
+        // Chống lặp ảnh tuyệt đối theo fileId, photoId hoặc chuỗi base64/URL
+        function deduplicateSessionPhotos(photosList) {
+            const seenFids = new Set();
+            const seenIds = new Set();
+            const seenUrls = new Set();
+            const out = [];
+
+            (photosList || []).forEach(ph => {
+                if (!ph) return;
+                const cleanId = String(ph.id || '').replace(/^ph-rec-/, '');
+                const fid = ph.fileId || extractDriveFileId(ph.dataUrl);
+                const rawUrl = String(ph.dataUrl || '');
+
+                if (cleanId && seenIds.has(cleanId)) return;
+                if (fid && seenFids.has(fid)) return;
+                if (rawUrl && seenUrls.has(rawUrl)) return;
+
+                if (cleanId) seenIds.add(cleanId);
+                if (fid) seenFids.add(fid);
+                if (rawUrl) seenUrls.add(rawUrl);
+                out.push(ph);
+            });
+            return out;
+        }
+
         function deduplicatePatients(list) {
             const byKey = new Map();
             const sorted = [...(list || [])].sort((a, b) =>
@@ -1298,6 +1349,7 @@
 
             sorted.forEach(pt => {
                 if (!pt || !pt.name) return;
+                pt.name = formatPatientNameUpper(pt.name);
                 const isRec = String(pt.id || '').startsWith('pt-rec-');
                 const nName = normStr(pt.name);
                 const nHsba = normStr(pt.hsba);
@@ -1310,7 +1362,10 @@
                 }
 
                 if (!byKey.has(key)) {
-                    byKey.set(key, pt);
+                    byKey.set(key, {
+                        ...pt,
+                        sessions: (pt.sessions || []).map(s => ({ ...s, photos: deduplicateSessionPhotos(s.photos) }))
+                    });
                 } else {
                     const ex = byKey.get(key);
                     const exIsRec = String(ex.id || '').startsWith('pt-rec-');
@@ -1324,10 +1379,11 @@
                     [primary.sessions, secondary.sessions].forEach(sList => {
                         (sList || []).forEach(s => {
                             const photos = (s.photos || []).filter(ph => {
+                                const cleanPid = String(ph.id || '').replace(/^ph-rec-/, '');
                                 const fid = ph.fileId || extractDriveFileId(ph.dataUrl);
-                                if (ph.id && seenPhotoIds.has(ph.id)) return false;
+                                if (cleanPid && seenPhotoIds.has(cleanPid)) return false;
                                 if (fid && seenFids.has(fid)) return false;
-                                if (ph.id) seenPhotoIds.add(ph.id);
+                                if (cleanPid) seenPhotoIds.add(cleanPid);
                                 if (fid) seenFids.add(fid);
                                 return true;
                             });
@@ -1341,6 +1397,7 @@
                     byKey.set(key, {
                         ...secondary,
                         ...primary,
+                        name: formatPatientNameUpper(primary.name || secondary.name),
                         driveFolderId: primary.driveFolderId || secondary.driveFolderId || '',
                         diagnosis: !isGenericDiag(primary.diagnosis) ? primary.diagnosis : (secondary.diagnosis || primary.diagnosis),
                         bed: primary.bed || secondary.bed,
@@ -1369,12 +1426,33 @@
                     map.set(srv.id, srv);
                 } else {
                     const loc = map.get(srv.id);
+                    const locAllFids = new Set();
+                    const locAllPhotoIds = new Set();
+                    (loc.sessions || []).forEach(ls => {
+                        (ls.photos || []).forEach(lp => {
+                            if (lp.id) locAllPhotoIds.add(String(lp.id).replace(/^ph-rec-/, ''));
+                            const f = lp.fileId || extractDriveFileId(lp.dataUrl);
+                            if (f) locAllFids.add(f);
+                        });
+                    });
+
                     const sesMap = new Map();
                     (loc.sessions || []).forEach(s => sesMap.set(s.id, s));
                     (srv.sessions || []).forEach(s => {
+                        // Bỏ qua đợt phục hồi tự động từ Drive nếu toàn bộ ảnh trong đó đã có sẵn trên máy
+                        if (String(s.id || '').startsWith('ses-rec-')) {
+                            const genuinelyNew = (s.photos || []).filter(sp => {
+                                const f = sp.fileId || extractDriveFileId(sp.dataUrl);
+                                const pid = String(sp.id || '').replace(/^ph-rec-/, '');
+                                return !(f && locAllFids.has(f)) && !(pid && locAllPhotoIds.has(pid));
+                            });
+                            if (genuinelyNew.length === 0) return;
+                            s = { ...s, photos: genuinelyNew };
+                        }
+
                         const locSes = sesMap.get(s.id);
                         if (!locSes) {
-                            sesMap.set(s.id, s);
+                            sesMap.set(s.id, { ...s, photos: deduplicateSessionPhotos(s.photos) });
                         } else {
                             (locSes.photos || []).forEach(lPh => {
                                 if (lPh.dataUrl && lPh.dataUrl.startsWith('data:')) {
@@ -1388,7 +1466,7 @@
                             const srvReady = (s.photos || []).some(ph => ph.dataUrl && !ph.dataUrl.startsWith('data:'));
                             const locBase64 = (locSes.photos || []).some(ph => ph.dataUrl && ph.dataUrl.startsWith('data:'));
                             if ((srv.updatedAt || 0) >= (loc.updatedAt || 0) || (srvReady && locBase64) || (s.photos || []).length > (locSes.photos || []).length) {
-                                sesMap.set(s.id, s);
+                                sesMap.set(s.id, { ...s, photos: deduplicateSessionPhotos(s.photos) });
                             }
                         }
                     });
@@ -1399,6 +1477,7 @@
                     map.set(srv.id, {
                         ...loc,
                         ...primaryMeta,
+                        name: formatPatientNameUpper(primaryMeta.name || loc.name),
                         driveFolderId: srv.driveFolderId || loc.driveFolderId || '',
                         updatedAt: Math.max(loc.updatedAt || 0, srv.updatedAt || 0),
                         sessions: Array.from(sesMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
@@ -1414,7 +1493,7 @@
 
         function isVideoItem(ph) {
             if (!ph) return false;
-            if (ph.mediaType === 'video') return true;
+            if (ph.mediaType === 'video' || ph.type === 'video') return true;
             const u = String(ph.dataUrl || '').toLowerCase();
             return u.startsWith('data:video/') || /\.(mp4|webm|mov)(\?|$)/.test(u);
         }
@@ -1683,6 +1762,7 @@
                     return;
                 }
 
+                patientObj.name = formatPatientNameUpper(patientObj.name);
                 const litePatient = {
                     ...patientObj,
                     sessions: (patientObj.sessions || []).map(s => ({
@@ -1741,12 +1821,13 @@
                             updatedById: session.updatedById,
                             updatedByName: session.updatedByName
                         },
-                        photos: newMedia.map(ph => ({ id: ph.id, mediaType: ph.mediaType || 'image', dataUrl: ph.dataUrl }))
+                        items: newMedia.map(ph => ({ id: ph.id, type: ph.mediaType || 'image', dataUrl: ph.dataUrl }))
                     }, 120000);
 
-                    if (batchRes?.status === 'ok' && Array.isArray(batchRes.photos)) {
+                    const returnedList = batchRes?.items || batchRes?.photos;
+                    if (batchRes?.status === 'ok' && Array.isArray(returnedList)) {
                         if (batchRes.driveFolderId) patientObj.driveFolderId = batchRes.driveFolderId;
-                        for (const srvPh of batchRes.photos) {
+                        for (const srvPh of returnedList) {
                             const localPh = newMedia.find(p => p.id === srvPh.id);
                             if (localPh) {
                                 if (srvPh.fileId) {
@@ -1766,7 +1847,7 @@
                                 sessionId: session.id,
                                 milestone: session.milestone || 'CapNhat',
                                 sessionMeta: { ...session, photos: [] },
-                                photo: { id: ph.id, mediaType: ph.mediaType || 'image', dataUrl: ph.dataUrl }
+                                photo: { id: ph.id, type: ph.mediaType || 'image', dataUrl: ph.dataUrl }
                             }, 30000);
                             if (singleRes?.status === 'ok' && singleRes.photo) {
                                 if (singleRes.driveFolderId) patientObj.driveFolderId = singleRes.driveFolderId;
@@ -1833,7 +1914,7 @@
             });
         }
 
-        // Nén video ở mức HD vừa phải (720px, 24fps, ~950kbps) để hình ảnh vết thương rõ nét mà dung lượng vẫn gọn
+        // Nén video ở mức HD vừa phải (720px, 24fps, ~950kbps, tối đa 5 phút)
         function compressVideoFile(file) {
             return new Promise((resolve) => {
                 const url = URL.createObjectURL(file);
@@ -1892,7 +1973,6 @@
                             rafId = requestAnimationFrame(drawFrame);
                         };
 
-                        // Giới hạn tối đa 5 phút (300 giây) theo yêu cầu của Khoa
                         const maxDurationTimer = setTimeout(() => {
                             if (!video.ended) video.pause();
                             if (rafId) cancelAnimationFrame(rafId);
@@ -1978,7 +2058,6 @@
             const consultBadge = document.getElementById('badge-consult-count');
             if (consultBadge) consultBadge.textContent = consultPatients.length;
 
-            // Mô tả chi tiết BS nào đang điều trị bao nhiêu ca tại khoa
             const breakdownEl = document.getElementById('stat-active-breakdown');
             if (breakdownEl) {
                 const counts = DOCTORS.map(doc => {
@@ -2037,6 +2116,7 @@
 
             emptyState.classList.add('hidden');
             grid.innerHTML = filtered.map(pt => {
+                const displayName = formatPatientNameUpper(pt.name);
                 const sessions = pt.sessions || [];
                 const latestSession = sessions[sessions.length - 1];
                 const firstPhotoObj = latestSession?.photos?.[0];
@@ -2053,7 +2133,6 @@
                 const fid = firstPhotoObj?.fileId || extractDriveFileId(rawPhotoUrl) || '';
                 const firstIsVideo = isVideoItem(firstPhotoObj);
 
-                // Với ca đã xuất viện và chưa bấm "Load ảnh ca này": hiển thị thẻ gọn nhẹ tiết kiệm dung lượng
                 if (isDischarged && !shouldLoadDischargedMedia) {
                     return `
                     <article class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition p-4 flex flex-col justify-between space-y-3">
@@ -2066,7 +2145,7 @@
                                     Đã xuất viện • ${sessions.length} đợt (${totalPhotos} tệp)
                                 </span>
                             </div>
-                            <h3 class="text-base font-extrabold text-slate-900 truncate pt-1">${escapeHtml(pt.name)}</h3>
+                            <h3 class="text-base font-extrabold text-slate-900 uppercase truncate pt-1">${escapeHtml(displayName)}</h3>
                             <p class="text-xs text-slate-500">
                                 ${pt.birthYear ? `SN ${escapeHtml(String(pt.birthYear))} • ` : ''}
                                 ${pt.gender ? `${escapeHtml(pt.gender)} • ` : ''}
@@ -2099,7 +2178,7 @@
                                    <span class="absolute inset-0 flex items-center justify-center bg-black/25">
                                      <span class="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow"><i data-lucide="play" class="w-5 h-5"></i></span>
                                    </span>`
-                                : `<img src="${latestPhoto}" data-file-id="${escapeHtml(fid)}" alt="${escapeHtml(pt.name)}" onerror="handleDriveImgError(this, '${escapeHtml(rawPhotoUrl)}', '${escapeHtml(firstPhotoObj?.id || '')}')"
+                                : `<img src="${latestPhoto}" data-file-id="${escapeHtml(fid)}" alt="${escapeHtml(displayName)}" onerror="handleDriveImgError(this, '${escapeHtml(rawPhotoUrl)}', '${escapeHtml(firstPhotoObj?.id || '')}')"
                                     class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`)
                             : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1">
                                 <i data-lucide="image-off" class="w-7 h-7"></i>
@@ -2130,7 +2209,7 @@
                     <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
                         <div onclick="openPatientDetail('${pt.id}')" class="cursor-pointer space-y-1">
                             <div class="flex items-center justify-between gap-2">
-                                <h3 class="text-base font-extrabold text-slate-900 truncate">${escapeHtml(pt.name)}</h3>
+                                <h3 class="text-base font-extrabold text-slate-900 uppercase truncate">${escapeHtml(displayName)}</h3>
                                 ${isConsult
                                     ? (pt.consultDept ? `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold shrink-0">Khoa ${escapeHtml(pt.consultDept)}</span>` : '')
                                     : (pt.bed ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-xs font-bold shrink-0">${escapeHtml(pt.bed)}</span>` : '')
@@ -2163,19 +2242,52 @@
             lucide.createIcons();
         }
 
-        // ================= CREATE NEW PATIENT / CONSULTATION =================
-        function openNewPatientModal(defaultType = 'active') {
+        // ================= CREATE & EDIT PATIENT / CONSULTATION =================
+        function openNewPatientModal(defaultType = 'active', editPatientObj = null) {
             document.getElementById('new-patient-form').reset();
-            document.getElementById('np-type').value = defaultType;
-            document.getElementById('np-doctor').value = state.currentDoctorId;
-            toggleNewPatientTypeFields();
+            if (editPatientObj) {
+                state.editingPatientId = editPatientObj.id;
+                document.getElementById('np-type').value = editPatientObj.status === 'consult' ? 'consult' : 'active';
+                document.getElementById('np-name').value = formatPatientNameUpper(editPatientObj.name);
+                document.getElementById('np-birth').value = editPatientObj.birthYear || '';
+                document.getElementById('np-gender').value = editPatientObj.gender || 'Nam';
+                document.getElementById('np-bed').value = editPatientObj.bed || '';
+                document.getElementById('np-consult-dept').value = editPatientObj.consultDept || '';
+                document.getElementById('np-hsba').value = editPatientObj.hsba || '';
+                document.getElementById('np-doctor').value = editPatientObj.doctorId || state.currentDoctorId;
+                document.getElementById('np-diagnosis').value = editPatientObj.diagnosis || '';
+                toggleNewPatientTypeFields();
+                document.getElementById('np-modal-title').textContent = 'Chỉnh Sửa Thông Tin & Chẩn Đoán';
+                document.getElementById('btn-submit-patient').textContent = 'Lưu Thay Đổi & Tiếp Tục';
+            } else {
+                state.editingPatientId = null;
+                document.getElementById('np-type').value = defaultType;
+                document.getElementById('np-doctor').value = state.currentDoctorId;
+                toggleNewPatientTypeFields();
+                document.getElementById('btn-submit-patient').textContent = 'Tạo Hồ Sơ & Chụp Ảnh Ngay';
+            }
             document.getElementById('new-patient-modal').classList.remove('hidden');
+        }
+
+        function backToEditPatientInfo() {
+            const pt = state.patients.find(p => p.id === state.activePatientId);
+            if (!pt) return;
+            closeModal('update-modal');
+            openNewPatientModal(pt.status === 'consult' ? 'consult' : 'active', pt);
+        }
+
+        function openEditFromDetail() {
+            const pt = state.patients.find(p => p.id === state.activePatientId);
+            if (!pt) return;
+            openNewPatientModal(pt.status === 'consult' ? 'consult' : 'active', pt);
         }
 
         function toggleNewPatientTypeFields() {
             const type = document.getElementById('np-type').value;
             const isConsult = type === 'consult';
-            document.getElementById('np-modal-title').textContent = isConsult ? 'Thêm Ca Hội Chẩn Khoa Khác' : 'Thêm Bệnh Nhân Điều Trị Tại Khoa';
+            if (!state.editingPatientId) {
+                document.getElementById('np-modal-title').textContent = isConsult ? 'Thêm Ca Hội Chẩn Khoa Khác' : 'Thêm Bệnh Nhân Điều Trị Tại Khoa';
+            }
             document.getElementById('np-bed-wrapper').classList.toggle('hidden', isConsult);
             document.getElementById('np-consult-dept-wrapper').classList.toggle('hidden', !isConsult);
             document.getElementById('np-consult-dept').required = isConsult;
@@ -2183,10 +2295,41 @@
 
         async function handleCreatePatient(e) {
             e.preventDefault();
-            const name = document.getElementById('np-name').value.trim();
+            const name = formatPatientNameUpper(document.getElementById('np-name').value);
             if (!name) return;
 
             const statusType = document.getElementById('np-type').value || 'active';
+
+            if (state.editingPatientId) {
+                const existingPt = state.patients.find(p => p.id === state.editingPatientId);
+                if (existingPt) {
+                    existingPt.name = name;
+                    existingPt.birthYear = document.getElementById('np-birth').value.trim();
+                    existingPt.gender = document.getElementById('np-gender').value;
+                    existingPt.bed = statusType === 'consult' ? '' : document.getElementById('np-bed').value.trim();
+                    existingPt.consultDept = statusType === 'consult' ? document.getElementById('np-consult-dept').value.trim() : '';
+                    existingPt.hsba = document.getElementById('np-hsba').value.trim();
+                    existingPt.doctorId = document.getElementById('np-doctor').value;
+                    existingPt.diagnosis = document.getElementById('np-diagnosis').value.trim();
+                    if (existingPt.status !== 'discharged') existingPt.status = statusType;
+                    existingPt.updatedAt = Date.now();
+
+                    state.editingPatientId = null;
+                    await saveLocalData();
+                    updateStats();
+                    renderPatientsGrid();
+                    closeModal('new-patient-modal');
+                    if (!document.getElementById('detail-modal').classList.contains('hidden')) {
+                        openPatientDetail(existingPt.id);
+                    } else {
+                        openUpdateModal(existingPt.id);
+                    }
+                    pushPatientToGoogleCloud(existingPt, 'savePatient');
+                    showToast(`Đã cập nhật thông tin ${existingPt.name}`, 'success');
+                    return;
+                }
+            }
+
             const newPt = {
                 id: 'pt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
                 updatedAt: Date.now(),
@@ -2233,7 +2376,7 @@
             const saveBtn = document.getElementById('btn-save-session');
             if (saveBtn) saveBtn.disabled = false;
 
-            document.getElementById('upd-patient-title').textContent = pt.name;
+            document.getElementById('upd-patient-title').textContent = formatPatientNameUpper(pt.name);
             const locText = pt.status === 'consult' ? (pt.consultDept ? `Hội chẩn Khoa ${pt.consultDept} • ` : '') : (pt.bed ? pt.bed + ' • ' : '');
             document.getElementById('upd-patient-sub').textContent = `${locText}${pt.diagnosis || ''}`;
             document.getElementById('upd-actor-name').textContent = getDoctorName(state.currentDoctorId);
@@ -2387,7 +2530,6 @@
             lucide.createIcons();
         }
 
-        // Chỉ cho phép xóa ở popup chọn hình/video trước khi đăng
         function removeUpdatePhoto(idx) {
             state.updPhotos.splice(idx, 1);
             renderUpdatePhotosPreview();
@@ -2448,11 +2590,12 @@
             if (!pt) return;
             state.activePatientId = patientId;
 
+            const displayName = formatPatientNameUpper(pt.name);
             const isDischarged = pt.status === 'discharged';
             const isConsult = pt.status === 'consult';
             const shouldLoadDischargedMedia = !isDischarged || state.dischargedLoadedIds.has(pt.id);
 
-            document.getElementById('det-name').textContent = pt.name;
+            document.getElementById('det-name').textContent = displayName;
             document.getElementById('det-doctor-select').value = pt.doctorId || 'bs-loc';
             document.getElementById('det-meta').textContent = [
                 pt.birthYear ? `SN ${pt.birthYear}` : '',
@@ -2468,7 +2611,6 @@
             const transferBtn = document.getElementById('det-transfer-in-btn');
             const delPatientBtn = document.getElementById('det-delete-patient-btn');
 
-            // Chỉ duy nhất admin thtmbvbinhchanh@gmail.com mới thấy nút Xóa ca
             if (delPatientBtn) {
                 delPatientBtn.classList.toggle('hidden', !isAdminUser());
             }
@@ -2513,7 +2655,9 @@
                     </div>
                 ` : '';
 
-                timeline.innerHTML = lazyNoticeHtml + sessions.map(ses => `
+                timeline.innerHTML = lazyNoticeHtml + sessions.map(ses => {
+                    const uniquePhotos = deduplicateSessionPhotos(ses.photos);
+                    return `
                     <div class="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -2544,12 +2688,12 @@
 
                         ${ses.note ? `<p class="text-xs sm:text-sm text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200">${escapeHtml(ses.note)}</p>` : ''}
 
-                        ${(ses.photos?.length && shouldLoadDischargedMedia) ? `
+                        ${(uniquePhotos.length && shouldLoadDischargedMedia) ? `
                             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                                ${ses.photos.map((ph, pIdx) => {
+                                ${uniquePhotos.map((ph, pIdx) => {
                                     const thumbUrl = normalizeDriveImageUrl(ph.dataUrl, 'w800', ph.id);
                                     const fid = ph.fileId || extractDriveFileId(ph.dataUrl) || '';
-                                    const caption = `${pt.name} - ${ses.milestone || ''} (${ses.date || ''}) - Góc ${pIdx + 1}`;
+                                    const caption = `${displayName} - ${ses.milestone || ''} (${ses.date || ''}) - Góc ${pIdx + 1}`;
                                     const isVid = isVideoItem(ph);
                                     return `
                                     <div class="relative rounded-xl overflow-hidden border border-slate-200 aspect-square bg-slate-900 group">
@@ -2572,7 +2716,8 @@
                             </div>
                         ` : ''}
                     </div>
-                `).join('');
+                    `;
+                }).join('');
             }
 
             document.getElementById('detail-modal').classList.remove('hidden');
@@ -2635,7 +2780,7 @@
 
         function openDeletePatientModal() {
             const pt = state.patients.find(p => p.id === state.activePatientId);
-            if (pt) openDeletePrompt({ type: 'patient', patientId: pt.id }, `Xóa hồ sơ: ${pt.name}?`, 'Toàn bộ hồ sơ và hình ảnh/video của bệnh nhân này sẽ bị xóa vĩnh viễn trên web và Google Drive.');
+            if (pt) openDeletePrompt({ type: 'patient', patientId: pt.id }, `Xóa hồ sơ: ${formatPatientNameUpper(pt.name)}?`, 'Toàn bộ hồ sơ và hình ảnh/video của bệnh nhân này sẽ bị xóa vĩnh viễn trên web và Google Drive.');
         }
 
         function requestDeleteSession(patientId, sessionId) {
@@ -2756,7 +2901,8 @@
             const pt = state.briefingList[state.briefingIndex];
             if (!pt) return;
 
-            document.getElementById('br-patient-header').textContent = `${pt.name} ${pt.bed ? '(' + pt.bed + ')' : ''} — ${getDoctorName(pt.doctorId)}`;
+            const displayName = formatPatientNameUpper(pt.name);
+            document.getElementById('br-patient-header').textContent = `${displayName} ${pt.bed ? '(' + pt.bed + ')' : ''} — ${getDoctorName(pt.doctorId)}`;
             document.getElementById('br-slide-counter').textContent = `${state.briefingIndex + 1} / ${state.briefingList.length}`;
             document.getElementById('br-directive-input').value = pt.directive || '';
 
@@ -2780,6 +2926,7 @@
         function renderBriefingComparison() {
             const pt = state.briefingList[state.briefingIndex];
             if (!pt) return;
+            const displayName = formatPatientNameUpper(pt.name);
             const sessions = pt.sessions || [];
             const idxA = parseInt(document.getElementById('br-session-a').value || '0', 10);
             const idxB = parseInt(document.getElementById('br-session-b').value || String(Math.max(0, sessions.length - 1)), 10);
@@ -2787,7 +2934,7 @@
             const sesB = sessions[idxB] || sessions[sessions.length - 1];
 
             document.getElementById('br-clinical-summary').innerHTML = `
-                <p><strong class="text-white">Bệnh nhân:</strong> ${escapeHtml(pt.name)} ${pt.birthYear ? `(SN ${escapeHtml(String(pt.birthYear))})` : ''}</p>
+                <p><strong class="text-white">Bệnh nhân:</strong> <span class="uppercase font-bold">${escapeHtml(displayName)}</span> ${pt.birthYear ? `(SN ${escapeHtml(String(pt.birthYear))})` : ''}</p>
                 <p><strong class="text-white">Giường / HSBA:</strong> ${escapeHtml(pt.bed || '—')} / ${escapeHtml(pt.hsba || '—')}</p>
                 <p><strong class="text-white">BS phụ trách:</strong> ${escapeHtml(getDoctorName(pt.doctorId))}</p>
                 <p><strong class="text-white">Chẩn đoán:</strong> ${escapeHtml(pt.diagnosis || '')}</p>
@@ -2803,16 +2950,17 @@
 
             const latestTitle = document.getElementById('br-latest-title');
             const latestGrid = document.getElementById('br-latest-grid');
-            if (!sesB || !sesB.photos?.length) {
+            const photosB = deduplicateSessionPhotos(sesB?.photos);
+            if (!sesB || !photosB.length) {
                 latestTitle.textContent = 'Chưa có hình ảnh trong đợt này';
                 latestGrid.innerHTML = `<div class="col-span-full py-16 text-center text-slate-500 text-sm">Bệnh nhân chưa có hình ảnh vết thương</div>`;
             } else {
-                latestTitle.textContent = `${sesB.milestone || 'Đợt mới nhất'} (${sesB.date || ''}) — Đầy đủ ${sesB.photos.length} tệp`;
-                latestGrid.className = sesB.photos.length === 1 ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 md:grid-cols-2 gap-3';
-                latestGrid.innerHTML = sesB.photos.map((ph, i) => {
+                latestTitle.textContent = `${sesB.milestone || 'Đợt mới nhất'} (${sesB.date || ''}) — Đầy đủ ${photosB.length} tệp`;
+                latestGrid.className = photosB.length === 1 ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 md:grid-cols-2 gap-3';
+                latestGrid.innerHTML = photosB.map((ph, i) => {
                     const bigUrl = normalizeDriveImageUrl(ph.dataUrl, 'w1600', ph.id);
                     const fid = ph.fileId || extractDriveFileId(ph.dataUrl) || '';
-                    const cap = `${pt.name} - ${sesB.milestone || ''} - Góc ${i + 1}`;
+                    const cap = `${displayName} - ${sesB.milestone || ''} - Góc ${i + 1}`;
                     if (isVideoItem(ph)) {
                         return `
                         <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
@@ -2834,11 +2982,12 @@
             document.getElementById('br-label-b').textContent = sesB ? `${sesB.milestone || ''} (${sesB.date || ''})` : '';
 
             const renderGridPhotos = (ses) => {
-                if (!ses || !ses.photos?.length) return `<div class="col-span-2 py-12 text-center text-xs text-slate-500">Không có ảnh</div>`;
-                return ses.photos.map((ph, i) => {
+                const uniqueList = deduplicateSessionPhotos(ses?.photos);
+                if (!ses || !uniqueList.length) return `<div class="col-span-2 py-12 text-center text-xs text-slate-500">Không có ảnh</div>`;
+                return uniqueList.map((ph, i) => {
                     const url = normalizeDriveImageUrl(ph.dataUrl, 'w1200', ph.id);
                     const fid = ph.fileId || extractDriveFileId(ph.dataUrl) || '';
-                    const cap = `${pt.name} - ${ses.milestone || ''} - Góc ${i + 1}`;
+                    const cap = `${displayName} - ${ses.milestone || ''} - Góc ${i + 1}`;
                     if (isVideoItem(ph)) {
                         return `
                         <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 aspect-square">
@@ -2932,7 +3081,8 @@
 
                 for (let pIdx = 0; pIdx < state.briefingList.length; pIdx++) {
                     const pt = state.briefingList[pIdx];
-                    showToast(`Đang xử lý slide ${pIdx + 1}/${state.briefingList.length}: ${pt.name}...`, 'info');
+                    const displayName = formatPatientNameUpper(pt.name);
+                    showToast(`Đang xử lý slide ${pIdx + 1}/${state.briefingList.length}: ${displayName}...`, 'info');
 
                     const slide = pptx.addSlide();
                     slide.background = { color: 'F8FAFC' };
@@ -2941,7 +3091,7 @@
                     slide.addText('GIAO BAN KHOA TẠO HÌNH THẨM MỸ', { x: 0.4, y: 0.1, w: 8, h: 0.35, fontSize: 13, bold: true, color: '38BDF8' });
                     slide.addText(formatDateVN(new Date()), { x: 10.5, y: 0.1, w: 2.4, h: 0.35, fontSize: 12, color: 'CBD5E1', align: 'right' });
 
-                    slide.addText(`${pt.name}${pt.birthYear ? ' (SN ' + pt.birthYear + ')' : ''}`, { x: 0.4, y: 0.7, w: 5.2, h: 0.45, fontSize: 20, bold: true, color: '0F172A' });
+                    slide.addText(`${displayName}${pt.birthYear ? ' (SN ' + pt.birthYear + ')' : ''}`, { x: 0.4, y: 0.7, w: 5.2, h: 0.45, fontSize: 20, bold: true, color: '0F172A' });
                     slide.addText(`Giường: ${pt.bed || '—'}  |  HSBA: ${pt.hsba || '—'}  |  BS: ${getDoctorName(pt.doctorId)}`, { x: 0.4, y: 1.15, w: 5.2, h: 0.35, fontSize: 12, bold: true, color: '0284C7' });
 
                     slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 1.6, w: 5.1, h: 1.35, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 } });
@@ -2968,9 +3118,10 @@
                     slide.addText(pt.directive || 'Chưa có ghi chú chỉ đạo', { x: 0.55, y: 5.75, w: 4.8, h: 1.25, fontSize: 12.5, bold: true, color: '78350F', valign: 'top' });
 
                     const photosToEmbed = [];
-                    if (latestSes && latestSes.photos?.length) {
-                        for (let i = 0; i < Math.min(4, latestSes.photos.length); i++) {
-                            const ph = latestSes.photos[i];
+                    const uniqueLatestPhotos = deduplicateSessionPhotos(latestSes?.photos);
+                    if (latestSes && uniqueLatestPhotos.length) {
+                        for (let i = 0; i < Math.min(4, uniqueLatestPhotos.length); i++) {
+                            const ph = uniqueLatestPhotos[i];
                             const base64Img = await resolveImageForPPTX(ph, 5000);
                             if (base64Img && base64Img.startsWith('data:image')) {
                                 photosToEmbed.push({ data: base64Img, label: `${latestSes.milestone || 'Mới nhất'} - Góc ${i + 1}` });
@@ -3097,13 +3248,11 @@
             let initialPinchDist = 0;
             let initialPinchZoom = 1;
 
-            // Cuộn chuột để Zoom mượt mà
             viewport.addEventListener('wheel', (e) => {
                 e.preventDefault();
                 adjustLightboxZoom(e.deltaY < 0 ? 0.25 : -0.25);
             }, { passive: false });
 
-            // Nhấp đúp để phóng to 2x hoặc thu về 1x
             canvas.addEventListener('dblclick', (e) => {
                 e.preventDefault();
                 if (state.lbZoom > 1.1) resetLightboxZoom();
@@ -3222,17 +3371,46 @@
         function undoLightboxStroke() { state.lbStrokes.pop(); redrawLightboxCanvas(); }
         function clearLightboxCanvas() { state.lbStrokes = []; redrawLightboxCanvas(); }
 
+        // Lưu ảnh về máy: tự động gộp thêm nét vẽ đường mổ hướng dẫn nếu đang có trên màn hình
         function shareOrSaveCurrentLightboxPhoto() {
             const img = document.getElementById('lb-image');
+            const overlayCanvas = document.getElementById('lb-canvas');
             if (!img?.src) return;
-            try {
+
+            const triggerDownload = (hrefUrl, suffix = '') => {
                 const a = document.createElement('a');
-                a.href = img.src;
-                a.download = `Vet_Thuong_${Date.now()}.jpg`;
+                a.href = hrefUrl;
+                a.download = `Vet_Thuong_${suffix}${Date.now()}.jpg`;
                 a.target = '_blank';
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
+            };
+
+            if (state.lbStrokes && state.lbStrokes.length > 0 && img.complete && img.naturalWidth > 0) {
+                try {
+                    const mergedCanvas = document.createElement('canvas');
+                    mergedCanvas.width = img.naturalWidth;
+                    mergedCanvas.height = img.naturalHeight;
+                    const mCtx = mergedCanvas.getContext('2d');
+                    mCtx.drawImage(img, 0, 0, mergedCanvas.width, mergedCanvas.height);
+
+                    const scaleX = mergedCanvas.width / (overlayCanvas.width || mergedCanvas.width);
+                    const scaleY = mergedCanvas.height / (overlayCanvas.height || mergedCanvas.height);
+                    mCtx.save();
+                    mCtx.scale(scaleX, scaleY);
+                    state.lbStrokes.forEach(s => drawStroke(mCtx, s));
+                    mCtx.restore();
+
+                    const mergedDataUrl = mergedCanvas.toDataURL('image/jpeg', 0.92);
+                    triggerDownload(mergedDataUrl, 'HuongDanMo_');
+                    showToast('Đã lưu ảnh kèm nét vẽ đường mổ về máy!', 'success');
+                    return;
+                } catch (e) {}
+            }
+
+            try {
+                triggerDownload(img.src);
             } catch (e) {
                 window.open(img.src, '_blank');
             }
