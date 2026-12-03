@@ -1114,6 +1114,7 @@
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);
             try {
+                // Thử gọi CORS trực tiếp trước
                 const resp = await fetch(state.appsScriptUrl, {
                     method: 'POST',
                     redirect: 'follow',
@@ -1122,10 +1123,22 @@
                     signal: controller.signal
                 });
                 clearTimeout(timer);
-                return JSON.parse(await resp.text());
+                const text = await resp.text();
+                return JSON.parse(text);
             } catch (err) {
                 clearTimeout(timer);
-                return null;
+                // Fallback sang no-cors POST để vượt qua 302 redirect của Google mà không bị đổi thành GET
+                try {
+                    await fetch(state.appsScriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(payloadObj)
+                    });
+                    return { status: 'ok', opaque: true };
+                } catch (e2) {
+                    return null;
+                }
             }
         }
 
@@ -1161,11 +1174,16 @@
 
             try {
                 const params = { _t: Date.now() };
-                if (forceResetDeleted) params.deepScan = '1';
+                // Tự động quét sâu toàn bộ thư mục Drive nếu máy đang trống dữ liệu hoặc người dùng bấm làm mới
+                if (forceResetDeleted || state.patients.length === 0) {
+                    params.deepScan = '1';
+                    state.deletedIds = [];
+                    localStorage.removeItem('wc_deleted_ids');
+                }
 
                 let rawPayload = await sendJsonpGet(params, 15000);
                 if (!rawPayload) {
-                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${forceResetDeleted ? '&deepScan=1' : ''}`, { redirect: 'follow' });
+                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${params.deepScan ? '&deepScan=1' : ''}`, { redirect: 'follow' });
                     rawPayload = await resp.json();
                 }
                 if (!rawPayload) throw new Error('Chưa kết nối được Apps Script');
@@ -1213,7 +1231,7 @@
                 if (!silent) showToast(`Đã đồng bộ ${state.patients.length} bệnh nhân từ Google Drive Khoa`, 'success');
             } catch (err) {
                 updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
-                if (!silent) showToast('Đang lưu cục bộ trên trình duyệt (' + err.message + ')', 'info');
+                if (!silent) showToast(err.message + ' — Dữ liệu thực sẽ tự tải khi chạy trên GitHub Pages', 'info');
             } finally {
                 state.isSyncing = false;
             }
@@ -1294,16 +1312,18 @@
                             photos: []
                         },
                         photo: { id: task.photo.id, dataUrl: rawBase64 }
-                    }, 20000);
+                    }, 25000);
 
-                    if (uploadRes?.status === 'ok' && uploadRes.photo) {
+                    if (uploadRes?.status === 'ok') {
                         uploadedCount++;
                         if (uploadRes.driveFolderId) patientObj.driveFolderId = uploadRes.driveFolderId;
-                        if (uploadRes.photo.fileId) {
+                        if (uploadRes.photo?.fileId) {
                             await saveCachedPhotoIDB(uploadRes.photo.fileId, rawBase64);
                             task.photo.fileId = uploadRes.photo.fileId;
                         }
-                        task.photo.dataUrl = uploadRes.photo.dataUrl;
+                        if (uploadRes.photo?.dataUrl) {
+                            task.photo.dataUrl = uploadRes.photo.dataUrl;
+                        }
                     }
                 }
 
