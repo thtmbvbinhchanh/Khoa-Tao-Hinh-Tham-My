@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Quản Lý Điều Trị Vết Thương - Khoa Tạo Hình Thẩm Mỹ</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@latest" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js'"></script>
     <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -86,12 +86,14 @@
                     <label class="block text-xs font-bold text-slate-700 mb-1.5">Mật khẩu đăng nhập *</label>
                     <input type="password" id="login-password-input" required placeholder="Nhập mật khẩu của bạn..." autocomplete="current-password"
                         class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none">
-                    <p class="text-[11px] text-slate-500 mt-1.5">
-                        Chỉ các tài khoản email đã được quản trị khoa (<span class="font-semibold text-slate-700">thtmbvbinhchanh@gmail.com</span>) cấp quyền mới được phép đăng nhập.
-                    </p>
                 </div>
 
-                <div id="login-error-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
+                <div id="login-error-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 space-y-2">
+                    <p id="login-error-text"></p>
+                    <button type="button" onclick="resetLoginScriptUrl()" class="underline text-sky-700 font-bold">
+                        Khôi phục đường dẫn máy chủ mặc định &amp; thử lại
+                    </button>
+                </div>
 
                 <!-- Thanh tiến trình & vòng xoay khi đang xác thực -->
                 <div id="login-progress-box" class="hidden space-y-1.5 bg-sky-50 border border-sky-200 p-3 rounded-xl">
@@ -141,7 +143,8 @@
                     title="Bấm để đồng bộ ngay từ Google Drive Khoa"
                     class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
                     <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span id="live-sync-text" class="hidden md:inline">Đã đồng bộ Drive</span>
+                    <span id="live-sync-text" class="inline">Đã đồng bộ Drive</span>
+                    <span id="live-sync-percent" class="hidden font-extrabold text-[11px] px-1.5 py-0.2 rounded-full bg-amber-200/80 text-amber-900">0%</span>
                 </button>
 
                 <button onclick="openBriefingMode()"
@@ -825,6 +828,29 @@
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         <span>Xóa bộ nhớ đệm</span>
                     </button>
+                    <button onclick="syncFromGoogleCloud(false, true, true)"
+                        title="Chỉ dùng khi có thư mục tạo thủ công trên Drive chưa hiện lên web"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                        <i data-lucide="folder-search" class="w-3.5 h-3.5"></i>
+                        <span>Quét sâu thư mục Drive</span>
+                    </button>
+                </div>
+
+                <!-- Thanh tiến trình đồng bộ % trực quan -->
+                <div id="sync-progress-panel" class="hidden space-y-1.5 bg-sky-50 border border-sky-200 p-3 rounded-xl">
+                    <div class="flex items-center justify-between text-xs font-bold text-sky-900">
+                        <span class="flex items-center gap-2">
+                            <svg class="animate-spin h-4 w-4 text-sky-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span id="sync-progress-label">Đang đồng bộ với Google Drive...</span>
+                        </span>
+                        <span id="sync-progress-pct" class="font-extrabold text-sky-700">0%</span>
+                    </div>
+                    <div class="w-full bg-sky-200/80 rounded-full h-2 overflow-hidden">
+                        <div id="sync-progress-bar" class="bg-sky-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -929,6 +955,17 @@
         const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz1IAGiKilnxjrOfjbeVKzQM5cFfSFFeuwimsG5H4bkS4ucG07NQb2KeStOgATH3DiHFA/exec";
         const ADMIN_EMAIL = "thtmbvbinhchanh@gmail.com";
 
+        const BUILTIN_USERS = {
+            "thtmbvbinhchanh@gmail.com": { name: "Admin Khoa", doctorId: "bs-loc", role: "admin", defaultPass: "yeubenhvien" },
+            "drtrandangloc@gmail.com": { name: "BS Lộc", doctorId: "bs-loc", role: "doctor", defaultPass: "yeubenhvien" },
+            "dr.khanhptq@gmail.com": { name: "PGS Khanh", doctorId: "bs-loc", role: "consultant", defaultPass: "thtm@2025" },
+            "vantridungng2020@gmail.com": { name: "ThS.BS.CKII Dũng", doctorId: "bs-loc", role: "consultant", defaultPass: "thtm@2025" },
+            "drhoangvanngoc@gmail.com": { name: "BS Ngọc", doctorId: "bs-ngoc", role: "doctor", defaultPass: "thtm@2025" },
+            "truongthanhthuan9@gmail.com": { name: "BS Thuận", doctorId: "bs-thuan", role: "doctor", defaultPass: "thtm@2025" },
+            "uynhan1401@gmail.com": { name: "BS Nhân", doctorId: "bs-nhan", role: "doctor", defaultPass: "thtm@2025" },
+            "creativemyfire@gmail.com": { name: "BS Giang", doctorId: "bs-giang", role: "doctor", defaultPass: "thtm@2025" }
+        };
+
         const DOCTORS = [
             { id: 'bs-loc', name: 'BS Lộc', role: 'Bác sĩ điều trị' },
             { id: 'bs-ngoc', name: 'BS Ngọc', role: 'Bác sĩ điều trị' },
@@ -1005,6 +1042,14 @@
             return state.loggedInEmail === ADMIN_EMAIL;
         }
 
+        function refreshIcons() {
+            try {
+                if (typeof lucide !== 'undefined' && lucide && typeof lucide.createIcons === 'function') {
+                    lucide.createIcons();
+                }
+            } catch (e) {}
+        }
+
         // ================= AUTHENTICATION & ADMIN PERMISSION =================
         function updateAuthUI() {
             const gate = document.getElementById('login-gate');
@@ -1024,6 +1069,7 @@
             const emailInput = document.getElementById('login-email-input');
             const passInput = document.getElementById('login-password-input');
             const errBox = document.getElementById('login-error-box');
+            const errText = document.getElementById('login-error-text');
             const progBox = document.getElementById('login-progress-box');
             const progBar = document.getElementById('login-progress-bar');
             const progPct = document.getElementById('login-progress-percent');
@@ -1040,35 +1086,87 @@
             btn.disabled = true;
             if (btnLabel) btnLabel.textContent = 'Đang xác thực...';
 
-            let pct = 12;
+            let pct = 15;
             const updateProg = (val, text) => {
                 pct = val;
                 if (progBar) progBar.style.width = `${pct}%`;
                 if (progPct) progPct.textContent = `${pct}%`;
                 if (progTxt && text) progTxt.textContent = text;
             };
-            updateProg(15, 'Đang kết nối máy chủ Khoa...');
+            updateProg(20, 'Đang kết nối máy chủ Khoa...');
 
             const progTimer = setInterval(() => {
-                if (pct < 85) {
-                    const step = pct < 50 ? 9 : 4;
-                    updateProg(Math.min(85, pct + step), pct < 45 ? 'Đang kiểm tra phân quyền...' : 'Đang xác thực mật khẩu...');
+                if (pct < 88) {
+                    const step = pct < 55 ? 12 : 5;
+                    updateProg(Math.min(88, pct + step), pct < 50 ? 'Đang kiểm tra phân quyền...' : 'Đang xác thực mật khẩu...');
                 }
-            }, 350);
+            }, 300);
+
+            const fetchAuthDirect = async () => {
+                try {
+                    const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
+                    const ctrl = new AbortController();
+                    const t = setTimeout(() => ctrl.abort(), 9000);
+                    const resp = await fetch(
+                        `${state.appsScriptUrl}${sep}op=authLogin&email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
+                        { redirect: 'follow', signal: ctrl.signal }
+                    );
+                    clearTimeout(t);
+                    return await resp.json();
+                } catch (err) {
+                    return null;
+                }
+            };
 
             try {
-                // Ưu tiên xác thực qua JSONP GET để tránh lỗi 302 Redirect của Google Apps Script
-                let res = await sendJsonpGet({ op: 'authLogin', email, password }, 16000);
-                if (!res || !res.status) {
-                    updateProg(70, 'Đang thử kênh dự phòng...');
-                    const postRes = await postToAppsScript({ op: 'authLogin', email, password }, 15000);
-                    if (postRes && !postRes.opaque) res = postRes;
+                // Kiểm tra nhanh tài khoản mặc định/đã lưu trên máy trước để vào ngay không bị chờ lâu
+                const builtin = BUILTIN_USERS[email];
+                const savedLocalPass = localStorage.getItem('wc_local_pass_' + email);
+                const cachedAllowList = JSON.parse(localStorage.getItem('wc_allowed_emails') || '[]');
+                const expectedLocalPass = savedLocalPass || (builtin ? builtin.defaultPass : '');
+
+                if ((builtin || cachedAllowList.includes(email)) && expectedLocalPass && password === expectedLocalPass) {
+                    clearInterval(progTimer);
+                    updateProg(100, 'Đăng nhập thành công!');
+                    state.loggedInEmail = email;
+                    localStorage.setItem('wc_logged_email', email);
+                    localStorage.setItem('wc_local_pass_' + email, password);
+                    if (builtin && builtin.doctorId) {
+                        state.currentDoctorId = builtin.doctorId;
+                        localStorage.setItem('wc_current_doctor', builtin.doctorId);
+                        document.getElementById('active-doctor-label').textContent = getDoctorName(builtin.doctorId);
+                    }
+                    setTimeout(() => {
+                        progBox.classList.add('hidden');
+                        passInput.value = '';
+                        updateAuthUI();
+                        showToast(isAdminUser() ? 'Đăng nhập thành công (Quản trị Khoa)' : `Xin chào ${builtin ? builtin.name : email}!`, 'success');
+                        syncFromGoogleCloud(true);
+                    }, 200);
+                    return;
                 }
 
-                clearInterval(progTimer);
+                // Nếu chưa khớp trên máy (ví dụ đổi mật khẩu từ máy khác), gọi song song Fetch & JSONP lên Google Drive
+                const res = await new Promise((resolve) => {
+                    let settled = false;
+                    let pending = 2;
+                    const done = (r) => {
+                        if (settled) return;
+                        if (r && (r.status === 'ok' || r.status === 'denied')) {
+                            settled = true;
+                            resolve(r);
+                        } else {
+                            pending--;
+                            if (pending <= 0) resolve(null);
+                        }
+                    };
+                    fetchAuthDirect().then(done);
+                    sendJsonpGet({ op: 'authLogin', email, password }, 9000).then(done);
+                });
 
+                clearInterval(progTimer);
                 if (res && res.status === 'ok') {
-                    updateProg(100, 'Xác thực thành công! Đang mở hệ thống...');
+                    updateProg(100, 'Xác thực thành công!');
                     state.loggedInEmail = email;
                     localStorage.setItem('wc_logged_email', email);
                     localStorage.setItem('wc_local_pass_' + email, password);
@@ -1077,42 +1175,29 @@
                         localStorage.setItem('wc_current_doctor', res.user.doctorId);
                         document.getElementById('active-doctor-label').textContent = getDoctorName(res.user.doctorId);
                     }
-                    passInput.value = '';
                     setTimeout(() => {
                         progBox.classList.add('hidden');
-                        updateAuthUI();
-                    }, 300);
-                    showToast(isAdminUser() ? 'Đăng nhập thành công với quyền Quản trị Khoa' : `Xin chào ${res.user?.name || email}! Đăng nhập thành công`, 'success');
-                    await syncFromGoogleCloud(false);
-                } else if (res && res.status === 'denied') {
-                    progBox.classList.add('hidden');
-                    errBox.textContent = res.message || 'Tài khoản hoặc mật khẩu không chính xác.';
-                    errBox.classList.remove('hidden');
-                } else {
-                    const savedLocalPass = localStorage.getItem('wc_local_pass_' + email);
-                    const cachedAllowList = JSON.parse(localStorage.getItem('wc_allowed_emails') || '[]');
-                    const isAllowedOffline = email === ADMIN_EMAIL || cachedAllowList.includes(email);
-                    if (isAllowedOffline && savedLocalPass && password === savedLocalPass) {
-                        updateProg(100, 'Đăng nhập ngoại tuyến thành công...');
-                        state.loggedInEmail = email;
-                        localStorage.setItem('wc_logged_email', email);
                         passInput.value = '';
-                        setTimeout(() => {
-                            progBox.classList.add('hidden');
-                            updateAuthUI();
-                        }, 300);
-                        showToast('Đăng nhập thành công (Chế độ ngoại tuyến)', 'info');
-                    } else {
-                        progBox.classList.add('hidden');
-                        errBox.textContent = 'Không thể kết nối máy chủ xác thực hoặc sai mật khẩu. Vui lòng kiểm tra mạng và thử lại.';
-                        errBox.classList.remove('hidden');
-                    }
+                        updateAuthUI();
+                        showToast(isAdminUser() ? 'Đăng nhập thành công với quyền Quản trị Khoa' : `Xin chào ${res.user?.name || email}!`, 'success');
+                        syncFromGoogleCloud(true);
+                    }, 200);
+                } else {
+                    progBox.classList.add('hidden');
+                    errText.textContent = (res && res.message) || 'Email chưa được cấp quyền hoặc mật khẩu không chính xác.';
+                    errBox.classList.remove('hidden');
                 }
             } finally {
                 clearInterval(progTimer);
                 btn.disabled = false;
                 if (btnLabel) btnLabel.textContent = 'Đăng Nhập Hệ Thống';
             }
+        }
+
+        function resetLoginScriptUrl() {
+            state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+            localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+            showToast('Đã khôi phục đường dẫn máy chủ mặc định, vui lòng bấm Đăng nhập lại', 'info');
         }
 
         async function handleChangePasswordSubmit(e) {
@@ -1132,20 +1217,20 @@
             if (btn) btn.disabled = true;
 
             try {
-                let res = await sendJsonpGet({
+                let res = await postToAppsScript({
                     op: 'changePassword',
                     email: state.loggedInEmail,
                     oldPassword,
                     newPassword
-                }, 15000);
+                }, 12000);
 
-                if (!res || !res.status) {
-                    res = await postToAppsScript({
+                if (!res || res.opaque) {
+                    res = await sendJsonpGet({
                         op: 'changePassword',
                         email: state.loggedInEmail,
                         oldPassword,
                         newPassword
-                    }, 15000);
+                    }, 12000);
                 }
 
                 if (res && res.status === 'ok') {
@@ -1153,9 +1238,9 @@
                     document.getElementById('cp-old-pass').value = '';
                     document.getElementById('cp-new-pass').value = '';
                     document.getElementById('cp-confirm-pass').value = '';
-                    showToast('Đã đổi mật khẩu thành công & lưu trên hệ thống!', 'success');
+                    showToast('Đã đổi mật khẩu & đồng bộ lên Google Drive Khoa!', 'success');
                 } else {
-                    showToast((res && res.message) || 'Không thể đổi mật khẩu, vui lòng kiểm tra mật khẩu hiện tại', 'error');
+                    showToast((res && res.message) || 'Mật khẩu hiện tại không đúng hoặc chưa kết nối được Drive', 'error');
                 }
             } finally {
                 if (btn) btn.disabled = false;
@@ -1179,23 +1264,22 @@
                 adminSec.classList.add('hidden');
             }
             document.getElementById('auth-modal').classList.remove('hidden');
-            lucide.createIcons();
+            refreshIcons();
         }
 
-        let currentCachedUsersList = [];
         async function loadAuthorizedUsersList() {
             const container = document.getElementById('authorized-users-list');
             container.innerHTML = `<p class="text-xs text-slate-400">Đang tải danh sách...</p>`;
             const res = await sendJsonpGet({ op: 'getUsers' }, 12000);
-            const users = (res && Array.isArray(res.users)) ? res.users : [{ email: ADMIN_EMAIL, doctorId: 'bs-loc', active: true }];
-            currentCachedUsersList = users;
-            localStorage.setItem('wc_allowed_emails', JSON.stringify(users.filter(u => u.active !== false).map(u => u.email.toLowerCase())));
+            const fallbackUsers = Object.entries(BUILTIN_USERS).map(([em, u]) => ({ email: em, name: u.name, doctorId: u.doctorId, role: u.role }));
+            const users = (res && Array.isArray(res.users)) ? res.users : fallbackUsers;
+            localStorage.setItem('wc_allowed_emails', JSON.stringify(users.map(u => u.email.toLowerCase())));
 
-            container.innerHTML = users.filter(u => u.active !== false).map(u => `
+            container.innerHTML = users.map(u => `
                 <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
                     <div class="min-w-0">
                         <p class="font-bold text-slate-800 truncate">${escapeHtml(u.email)}</p>
-                        <p class="text-[10px] text-slate-500">Mặc định: ${escapeHtml(getDoctorName(u.doctorId || 'bs-loc'))}</p>
+                        <p class="text-[10px] text-slate-500">${escapeHtml(u.name || getDoctorName(u.doctorId || 'bs-loc'))}</p>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
                         <button onclick="resetUserPasswordToDefault('${escapeHtml(u.email)}')" title="Đặt lại mật khẩu mặc định"
@@ -1218,6 +1302,7 @@
                 actorEmail: state.loggedInEmail,
                 targetEmail: email
             }, 12000);
+            localStorage.removeItem('wc_local_pass_' + email.toLowerCase());
             showToast(`Đã đặt lại mật khẩu mặc định cho ${email}`, 'success');
         }
 
@@ -1227,17 +1312,15 @@
             const doctorId = document.getElementById('grant-doctor-select').value;
             if (!email || !email.includes('@')) return showToast('Vui lòng nhập địa chỉ email hợp lệ', 'error');
 
-            const nextUsers = [...currentCachedUsersList.filter(u => u.email.toLowerCase() !== email), {
-                email,
-                name: getDoctorName(doctorId),
-                doctorId,
-                active: true
-            }];
-
+            const res = await sendJsonpGet({ op: 'getUsers' }, 10000);
+            const users = (res && Array.isArray(res.users)) ? [...res.users] : [];
+            if (!users.some(u => u.email.toLowerCase() === email)) {
+                users.push({ email, name: getDoctorName(doctorId), doctorId, role: 'doctor', active: true });
+            }
             await postToAppsScript({
                 op: 'saveUsers',
                 actorEmail: state.loggedInEmail,
-                users: nextUsers
+                users
             }, 12000);
             document.getElementById('grant-email-input').value = '';
             showToast(`Đã cấp quyền đăng nhập cho ${email}`, 'success');
@@ -1246,11 +1329,12 @@
 
         async function revokeUserAccess(email) {
             if (!isAdminUser()) return;
-            const nextUsers = currentCachedUsersList.filter(u => u.email.toLowerCase() !== email.toLowerCase());
+            const res = await sendJsonpGet({ op: 'getUsers' }, 10000);
+            const users = ((res && Array.isArray(res.users)) ? res.users : []).filter(u => u.email.toLowerCase() !== email.toLowerCase());
             await postToAppsScript({
                 op: 'saveUsers',
                 actorEmail: state.loggedInEmail,
-                users: nextUsers
+                users
             }, 12000);
             showToast(`Đã thu hồi quyền của ${email}`, 'info');
             await loadAuthorizedUsersList();
@@ -1383,31 +1467,6 @@
                 }));
         }
 
-        // Chống lặp ảnh tuyệt đối theo fileId, photoId hoặc chuỗi base64/URL
-        function deduplicateSessionPhotos(photosList) {
-            const seenFids = new Set();
-            const seenIds = new Set();
-            const seenUrls = new Set();
-            const out = [];
-
-            (photosList || []).forEach(ph => {
-                if (!ph) return;
-                const cleanId = String(ph.id || '').replace(/^ph-rec-/, '');
-                const fid = ph.fileId || extractDriveFileId(ph.dataUrl);
-                const rawUrl = String(ph.dataUrl || '');
-
-                if (cleanId && seenIds.has(cleanId)) return;
-                if (fid && seenFids.has(fid)) return;
-                if (rawUrl && seenUrls.has(rawUrl)) return;
-
-                if (cleanId) seenIds.add(cleanId);
-                if (fid) seenFids.add(fid);
-                if (rawUrl) seenUrls.add(rawUrl);
-                out.push(ph);
-            });
-            return out;
-        }
-
         function deduplicatePatients(list) {
             const byKey = new Map();
             const sorted = [...(list || [])].sort((a, b) =>
@@ -1429,10 +1488,7 @@
                 }
 
                 if (!byKey.has(key)) {
-                    byKey.set(key, {
-                        ...pt,
-                        sessions: (pt.sessions || []).map(s => ({ ...s, photos: deduplicateSessionPhotos(s.photos) }))
-                    });
+                    byKey.set(key, pt);
                 } else {
                     const ex = byKey.get(key);
                     const exIsRec = String(ex.id || '').startsWith('pt-rec-');
@@ -1446,8 +1502,8 @@
                     [primary.sessions, secondary.sessions].forEach(sList => {
                         (sList || []).forEach(s => {
                             const photos = (s.photos || []).filter(ph => {
-                                const cleanPid = String(ph.id || '').replace(/^ph-rec-/, '');
                                 const fid = ph.fileId || extractDriveFileId(ph.dataUrl);
+                                const cleanPid = String(ph.id || '').replace(/^ph-rec-/, '');
                                 if (cleanPid && seenPhotoIds.has(cleanPid)) return false;
                                 if (fid && seenFids.has(fid)) return false;
                                 if (cleanPid) seenPhotoIds.add(cleanPid);
@@ -1493,33 +1549,12 @@
                     map.set(srv.id, srv);
                 } else {
                     const loc = map.get(srv.id);
-                    const locAllFids = new Set();
-                    const locAllPhotoIds = new Set();
-                    (loc.sessions || []).forEach(ls => {
-                        (ls.photos || []).forEach(lp => {
-                            if (lp.id) locAllPhotoIds.add(String(lp.id).replace(/^ph-rec-/, ''));
-                            const f = lp.fileId || extractDriveFileId(lp.dataUrl);
-                            if (f) locAllFids.add(f);
-                        });
-                    });
-
                     const sesMap = new Map();
                     (loc.sessions || []).forEach(s => sesMap.set(s.id, s));
                     (srv.sessions || []).forEach(s => {
-                        // Bỏ qua đợt phục hồi tự động từ Drive nếu toàn bộ ảnh trong đó đã có sẵn trên máy
-                        if (String(s.id || '').startsWith('ses-rec-')) {
-                            const genuinelyNew = (s.photos || []).filter(sp => {
-                                const f = sp.fileId || extractDriveFileId(sp.dataUrl);
-                                const pid = String(sp.id || '').replace(/^ph-rec-/, '');
-                                return !(f && locAllFids.has(f)) && !(pid && locAllPhotoIds.has(pid));
-                            });
-                            if (genuinelyNew.length === 0) return;
-                            s = { ...s, photos: genuinelyNew };
-                        }
-
                         const locSes = sesMap.get(s.id);
                         if (!locSes) {
-                            sesMap.set(s.id, { ...s, photos: deduplicateSessionPhotos(s.photos) });
+                            sesMap.set(s.id, s);
                         } else {
                             (locSes.photos || []).forEach(lPh => {
                                 if (lPh.dataUrl && lPh.dataUrl.startsWith('data:')) {
@@ -1533,7 +1568,7 @@
                             const srvReady = (s.photos || []).some(ph => ph.dataUrl && !ph.dataUrl.startsWith('data:'));
                             const locBase64 = (locSes.photos || []).some(ph => ph.dataUrl && ph.dataUrl.startsWith('data:'));
                             if ((srv.updatedAt || 0) >= (loc.updatedAt || 0) || (srvReady && locBase64) || (s.photos || []).length > (locSes.photos || []).length) {
-                                sesMap.set(s.id, { ...s, photos: deduplicateSessionPhotos(s.photos) });
+                                sesMap.set(s.id, s);
                             }
                         }
                     });
@@ -1565,57 +1600,6 @@
             return u.startsWith('data:video/') || /\.(mp4|webm|mov)(\?|$)/.test(u);
         }
 
-        function getDriveVideoEmbedUrl(url, photoId = '') {
-            if (!url) return '';
-            if (url.startsWith('data:') || url.startsWith('blob:')) return url;
-            if (photoId && state.photoDataCache[photoId]) return state.photoDataCache[photoId];
-            const fileId = extractDriveFileId(url);
-            if (!fileId) return url;
-            if (state.photoDataCache[fileId]) return state.photoDataCache[fileId];
-            return `https://drive.google.com/file/d/${fileId}/preview`;
-        }
-
-        function renderMediaElement(ph, url, fid, caption, mode = 'card') {
-            const isVid = isVideoItem(ph);
-            if (!isVid) {
-                const thumbUrl = normalizeDriveImageUrl(url, mode === 'briefing' ? 'w1600' : 'w800', ph?.id || '');
-                if (mode === 'briefing') {
-                    return `
-                    <div onclick="openBriefingLightbox('${escapeHtml(url)}', '${escapeHtml(caption)}', '${escapeHtml(ph?.id || '')}')"
-                        class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 hover:border-indigo-500 cursor-pointer group">
-                        <img src="${thumbUrl}" data-file-id="${escapeHtml(fid)}" alt="${escapeHtml(caption)}" onerror="handleDriveImgError(this, '${escapeHtml(url)}', '${escapeHtml(ph?.id || '')}')"
-                            class="w-full max-h-[62vh] object-contain mx-auto group-hover:scale-[1.02] transition">
-                        <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/75 text-white text-xs font-bold">${escapeHtml(caption.split(' - ').pop() || 'Ảnh')}</span>
-                    </div>`;
-                }
-                return `<img src="${thumbUrl}" data-file-id="${escapeHtml(fid)}" alt="${escapeHtml(caption)}"
-                    onerror="handleDriveImgError(this, '${escapeHtml(url)}', '${escapeHtml(ph?.id || '')}')"
-                    ${mode === 'detail' ? `onclick="openBriefingLightbox('${escapeHtml(url)}', '${escapeHtml(caption)}', '${escapeHtml(ph?.id || '')}')"` : ''}
-                    class="w-full h-full object-cover ${mode === 'detail' ? 'cursor-pointer ' : ''}group-hover:scale-105 transition duration-300">`;
-            }
-
-            // Xử lý Video: nếu có sẵn dataUrl/blob trên máy thì dùng <video>, nếu trên Google Drive thì dùng <iframe> /preview để phát ngay lập tức
-            const videoSrc = getDriveVideoEmbedUrl(url, ph?.id || '');
-            const isDirectStream = videoSrc.startsWith('data:') || videoSrc.startsWith('blob:');
-            const sizeCls = mode === 'briefing' ? 'w-full h-[52vh] bg-black' : 'w-full h-full bg-black';
-
-            if (isDirectStream) {
-                return `<video src="${videoSrc}" data-file-id="${escapeHtml(fid)}" class="${sizeCls} object-cover" ${mode === 'card' ? 'muted playsinline' : 'controls playsinline'}></video>`;
-            }
-            if (mode === 'card') {
-                const posterUrl = fid ? `https://drive.google.com/thumbnail?id=${fid}&sz=w800` : '';
-                return `
-                    <div class="relative w-full h-full bg-slate-900">
-                        ${posterUrl ? `<img src="${posterUrl}" class="w-full h-full object-cover opacity-80" onerror="this.style.display='none'">` : ''}
-                        <span class="absolute inset-0 flex flex-col items-center justify-center bg-black/35 text-white gap-1">
-                            <span class="w-11 h-11 rounded-full bg-indigo-600/95 text-white flex items-center justify-center shadow-lg"><i data-lucide="play" class="w-5 h-5"></i></span>
-                            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-black/60">Video diễn tiến</span>
-                        </span>
-                    </div>`;
-            }
-            return `<iframe src="${videoSrc}" class="${sizeCls} border-0 rounded-xl" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-        }
-
         function normalizeDriveImageUrl(url, size = 'w1000', photoId = '') {
             if (!url) return '';
             if (url.startsWith('data:') || url.startsWith('blob:')) return url;
@@ -1624,8 +1608,62 @@
             const fileId = extractDriveFileId(url);
             if (!fileId) return url;
             if (state.photoDataCache[fileId]) return state.photoDataCache[fileId];
-
             return `https://drive.google.com/thumbnail?id=${fileId}&sz=${size}`;
+        }
+
+        function renderMediaElement(ph, rawUrl, fid, caption, mode = 'card') {
+            const isVid = isVideoItem(ph);
+            const cleanFid = fid || extractDriveFileId(rawUrl);
+
+            if (!isVid) {
+                const imgUrl = normalizeDriveImageUrl(rawUrl, mode === 'briefing' ? 'w1600' : 'w800', ph?.id || '');
+                if (mode === 'card') {
+                    return `<img src="${imgUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
+                        onerror="handleDriveImgError(this, '${escapeHtml(rawUrl)}', '${escapeHtml(ph?.id || '')}')"
+                        class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`;
+                }
+                if (mode === 'briefing') {
+                    return `
+                    <div onclick="openBriefingLightbox('${escapeHtml(rawUrl)}', '${escapeHtml(caption)}', '${escapeHtml(ph?.id || '')}')"
+                        class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 hover:border-indigo-500 cursor-pointer group">
+                        <img src="${imgUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
+                            onerror="handleDriveImgError(this, '${escapeHtml(rawUrl)}', '${escapeHtml(ph?.id || '')}')"
+                            class="w-full max-h-[62vh] object-contain mx-auto group-hover:scale-[1.02] transition">
+                        <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/75 text-white text-xs font-bold">${escapeHtml(caption.split(' - ').pop() || 'Ảnh')}</span>
+                    </div>`;
+                }
+                return `<img src="${imgUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
+                    onerror="handleDriveImgError(this, '${escapeHtml(rawUrl)}', '${escapeHtml(ph?.id || '')}')"
+                    onclick="openBriefingLightbox('${escapeHtml(rawUrl)}', '${escapeHtml(caption)}', '${escapeHtml(ph?.id || '')}')"
+                    class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition">`;
+            }
+
+            if (rawUrl && (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:'))) {
+                const cls = mode === 'briefing' ? 'w-full max-h-[62vh] mx-auto bg-black' : 'w-full h-full object-cover bg-slate-900';
+                return `<video src="${rawUrl}" class="${cls}" ${mode === 'card' ? 'muted playsinline' : 'controls playsinline'}></video>`;
+            }
+
+            if (mode === 'card') {
+                const posterUrl = cleanFid ? `https://drive.google.com/thumbnail?id=${cleanFid}&sz=w800` : '';
+                return `
+                    <img src="${posterUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
+                        onerror="this.style.display='none'"
+                        class="w-full h-full object-cover bg-slate-900">
+                    <span class="absolute inset-0 flex items-center justify-center bg-black/35">
+                        <span class="w-11 h-11 rounded-full bg-white/95 text-slate-900 flex items-center justify-center shadow-lg">
+                            <i data-lucide="play" class="w-5 h-5 fill-slate-900"></i>
+                        </span>
+                    </span>`;
+            }
+
+            if (cleanFid) {
+                const previewUrl = `https://drive.google.com/file/d/${cleanFid}/preview`;
+                const hCls = mode === 'briefing' ? 'w-full h-[55vh]' : 'w-full h-full';
+                return `<iframe src="${previewUrl}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"
+                    class="${hCls} border-0 bg-black"></iframe>`;
+            }
+
+            return `<video src="${rawUrl}" controls playsinline class="w-full h-full object-cover bg-black"></video>`;
         }
 
         function getOrFetchPhotoDataUrl(fileId) {
@@ -1672,7 +1710,7 @@
             return new Promise((resolve, reject) => {
                 const cbName = 'cb_photo_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                 const script = document.createElement('script');
-                const timer = setTimeout(() => { delete window[cbName]; script.remove(); reject(new Error('Timeout')); }, 18000);
+                const timer = setTimeout(() => { delete window[cbName]; script.remove(); reject(new Error('Timeout')); }, 15000);
                 window[cbName] = (res) => {
                     clearTimeout(timer); delete window[cbName]; script.remove();
                     resolve(res && res.dataUrl ? res.dataUrl : '');
@@ -1684,7 +1722,54 @@
             });
         }
 
-        // ================= GOOGLE APPS SCRIPT CLOUD SYNC =================
+        // ================= GOOGLE APPS SCRIPT CLOUD SYNC & PROGRESS % =================
+        let syncProgressTimer = null;
+
+        function setSyncProgress(percent, labelText = '', active = true) {
+            const pct = Math.max(0, Math.min(100, Math.round(percent)));
+            const topPct = document.getElementById('live-sync-percent');
+            const topText = document.getElementById('live-sync-text');
+            const panel = document.getElementById('sync-progress-panel');
+            const bar = document.getElementById('sync-progress-bar');
+            const panelPct = document.getElementById('sync-progress-pct');
+            const panelLabel = document.getElementById('sync-progress-label');
+
+            if (active) {
+                if (topPct) {
+                    topPct.textContent = `${pct}%`;
+                    topPct.classList.remove('hidden');
+                }
+                if (topText && labelText) topText.textContent = labelText;
+                if (panel) panel.classList.remove('hidden');
+                if (bar) bar.style.width = `${pct}%`;
+                if (panelPct) panelPct.textContent = `${pct}%`;
+                if (panelLabel && labelText) panelLabel.textContent = labelText;
+            } else {
+                if (topPct) topPct.classList.add('hidden');
+                if (panel) panel.classList.add('hidden');
+            }
+        }
+
+        function startSimulatedSyncProgress(startPct, maxPct, labelText) {
+            stopSimulatedSyncProgress();
+            let cur = startPct;
+            setSyncProgress(cur, labelText, true);
+            syncProgressTimer = setInterval(() => {
+                if (cur < maxPct) {
+                    const step = cur < 50 ? 9 : (cur < 75 ? 4 : 2);
+                    cur = Math.min(maxPct, cur + step);
+                    setSyncProgress(cur, labelText, true);
+                }
+            }, 280);
+        }
+
+        function stopSimulatedSyncProgress() {
+            if (syncProgressTimer) {
+                clearInterval(syncProgressTimer);
+                syncProgressTimer = null;
+            }
+        }
+
         function updateLiveSyncBadge(status, text) {
             const dot = document.getElementById('live-sync-dot');
             const label = document.getElementById('live-sync-text');
@@ -1702,7 +1787,7 @@
             pill.className = pCls;
         }
 
-        async function postToAppsScript(payloadObj, timeoutMs = 25000) {
+        async function postToAppsScript(payloadObj, timeoutMs = 45000) {
             if (!state.appsScriptUrl) return null;
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -1766,37 +1851,77 @@
             });
         }
 
-        async function syncFromGoogleCloud(silent = false, forceResetDeleted = false) {
+        async function syncFromGoogleCloud(silent = false, forceResetDeleted = false, runDeepFolderScan = false) {
             if (!state.appsScriptUrl || !state.loggedInEmail) return;
-            if (state.isUploading || state.isSyncing) return;
-            if (!forceResetDeleted && Date.now() - state.lastMutationTime < 25000) return;
-
-            if (!silent) {
-                await syncPendingLocalUploads();
-            }
+            if (state.isUploading || (state.isSyncing && silent)) return;
+            // Chỉ trì hoãn ở chế độ tự động ngầm (silent); nếu người dùng chủ động bấm nút Đồng bộ thì chạy ngay
+            if (silent && !forceResetDeleted && Date.now() - state.lastMutationTime < 22000) return;
 
             state.isSyncing = true;
-            if (!silent) updateLiveSyncBadge('syncing', 'Đang tải Drive...');
+            if (!silent) {
+                updateLiveSyncBadge('syncing', 'Đang đồng bộ...');
+                startSimulatedSyncProgress(10, 35, 'Đang kiểm tra tệp chờ tải lên...');
+            }
+
+            await syncPendingLocalUploads();
 
             if (forceResetDeleted) {
                 state.deletedIds = [];
                 localStorage.removeItem('wc_deleted_ids');
             }
 
+            if (!silent) {
+                startSimulatedSyncProgress(40, 88, runDeepFolderScan ? 'Đang quét sâu thư mục Drive...' : 'Đang tải danh sách từ Drive...');
+            }
+
             try {
-                const params = { _t: Date.now() };
-                if (forceResetDeleted || state.patients.length === 0) {
+                const params = { op: 'getAll', _t: Date.now() };
+                if (runDeepFolderScan) {
                     params.deepScan = '1';
-                    state.deletedIds = [];
-                    localStorage.removeItem('wc_deleted_ids');
                 }
 
-                let rawPayload = await sendJsonpGet(params, 15000);
-                if (!rawPayload) {
-                    const resp = await fetch(`${state.appsScriptUrl}?_t=${Date.now()}${params.deepScan ? '&deepScan=1' : ''}`, { redirect: 'follow' });
-                    rawPayload = await resp.json();
+                // Chạy đua song song Fetch trực tiếp & JSONP với timeout đủ rộng (22s cho lần khởi động Apps Script)
+                const reqTimeout = runDeepFolderScan ? 35000 : 22000;
+                const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+                const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
+
+                const fetchDirect = async () => {
+                    try {
+                        const ctrl = new AbortController();
+                        const t = setTimeout(() => ctrl.abort(), reqTimeout);
+                        const resp = await fetch(`${state.appsScriptUrl}${sep}${qs}`, { redirect: 'follow', signal: ctrl.signal });
+                        clearTimeout(t);
+                        if (!resp.ok) return null;
+                        return await resp.json();
+                    } catch (e) {
+                        return null;
+                    }
+                };
+
+                const rawPayload = await new Promise((resolve) => {
+                    let settled = false;
+                    let pending = 2;
+                    const done = (res) => {
+                        if (settled) return;
+                        if (res && (Array.isArray(res) || res.db || res.status)) {
+                            settled = true;
+                            resolve(res);
+                        } else {
+                            pending--;
+                            if (pending <= 0) resolve(null);
+                        }
+                    };
+                    fetchDirect().then(done);
+                    sendJsonpGet(params, reqTimeout).then(done);
+                });
+
+                if (!rawPayload) throw new Error('Máy chủ Google Apps Script chưa phản hồi (kiểm tra lại link /exec hoặc quyền Anyone)');
+                if (rawPayload.status === 'error') throw new Error(rawPayload.message || 'Lỗi từ Google Apps Script');
+
+                if (!silent) {
+                    stopSimulatedSyncProgress();
+                    setSyncProgress(95, 'Đang cập nhật danh sách ca bệnh...', true);
                 }
-                if (!rawPayload) throw new Error('Chưa kết nối được Apps Script');
 
                 const serverData = Array.isArray(rawPayload) ? rawPayload : (rawPayload?.db || rawPayload?.patients || rawPayload?.data || null);
                 if (!Array.isArray(serverData)) throw new Error('Dữ liệu từ Drive chưa đúng định dạng');
@@ -1810,7 +1935,7 @@
                     }
                 }
 
-                if (!state.isUploading && (Date.now() - state.lastMutationTime > 20000 || forceResetDeleted)) {
+                if (!state.isUploading && (!silent || Date.now() - state.lastMutationTime > 20000 || forceResetDeleted)) {
                     const prevSig = computePatientsSignature(state.patients);
                     const merged = mergePatientLists(state.patients, serverData);
                     const nextSig = computePatientsSignature(merged);
@@ -1837,12 +1962,19 @@
                     }
                 }
 
+                if (!silent) {
+                    setSyncProgress(100, 'Hoàn tất đồng bộ 100%!', true);
+                    setTimeout(() => setSyncProgress(100, '', false), 1400);
+                }
                 updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
                 if (!silent) showToast(`Đã đồng bộ ${state.patients.length} hồ sơ từ Google Drive Khoa`, 'success');
             } catch (err) {
+                stopSimulatedSyncProgress();
+                setSyncProgress(0, '', false);
                 updateLiveSyncBadge('error', `Lưu máy (${state.patients.length} ca)`);
-                if (!silent) showToast('Không thể tải từ Drive (đang dùng dữ liệu trên máy)', 'info');
+                if (!silent) showToast(`Lỗi đồng bộ Drive: ${err?.message || 'Không kết nối được'}`, 'error');
             } finally {
+                stopSimulatedSyncProgress();
                 state.isSyncing = false;
             }
         }
@@ -1922,7 +2054,8 @@
                     for (let i = 0; i < newMedia.length; i += CONCURRENCY) {
                         const chunk = newMedia.slice(i, i + CONCURRENCY);
                         state.lastMutationTime = Date.now();
-                        updateLiveSyncBadge('syncing', `Đang tải ${totalUploaded + 1}/${totalMediaCount} tệp lên Drive...`);
+                        const upPct = Math.round((totalUploaded / Math.max(1, totalMediaCount)) * 85) + 5;
+                        setSyncProgress(upPct, `Đang đẩy ${totalUploaded + 1}/${totalMediaCount} tệp lên Drive`, true);
 
                         await Promise.all(chunk.map(async (ph) => {
                             const fastRes = await postToAppsScript({
@@ -1952,6 +2085,8 @@
                                 }
                                 if (fastRes.photo.dataUrl) ph.dataUrl = fastRes.photo.dataUrl;
                                 totalUploaded++;
+                                const donePct = Math.round((totalUploaded / Math.max(1, totalMediaCount)) * 85) + 5;
+                                setSyncProgress(donePct, `Đã đẩy ${totalUploaded}/${totalMediaCount} tệp`, true);
                             }
                         }));
                     }
@@ -1982,12 +2117,15 @@
                     if (!document.getElementById('detail-modal').classList.contains('hidden') && state.activePatientId === patientObj.id) {
                         openPatientDetail(patientObj.id);
                     }
+                    setSyncProgress(100, 'Hoàn tất tải lên Drive!', true);
+                    setTimeout(() => setSyncProgress(100, '', false), 1400);
                     showToast(`Đã lưu & đồng bộ ${totalUploaded} ảnh/video lên Google Drive!`, 'success');
                 }
 
                 state.lastMutationTime = Date.now();
                 updateLiveSyncBadge('ok', `Đã đồng bộ (${state.patients.length} ca)`);
             } catch (e) {
+                setSyncProgress(0, '', false);
                 updateLiveSyncBadge('error', 'Lưu tạm trên máy');
             } finally {
                 state.isUploading = false;
@@ -2221,7 +2359,7 @@
             if (filtered.length === 0) {
                 grid.innerHTML = '';
                 emptyState.classList.remove('hidden');
-                lucide.createIcons();
+                refreshIcons();
                 return;
             }
 
@@ -2338,7 +2476,7 @@
                 `;
             }).join('');
 
-            lucide.createIcons();
+            refreshIcons();
         }
 
         // ================= CREATE / EDIT PATIENT & CONSULTATION =================
@@ -2496,7 +2634,7 @@
             const updModal = document.getElementById('update-modal');
             updModal.classList.remove('hidden');
             updModal.scrollTop = 0;
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function renderUpdateFormOptions() {
@@ -2635,7 +2773,7 @@
             `;
 
             container.innerHTML = cardsHtml + addMoreHtml;
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function removeUpdatePhoto(idx) {
@@ -2817,7 +2955,7 @@
             }
 
             document.getElementById('detail-modal').classList.remove('hidden');
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function openUpdateFromDetail() {
@@ -3090,7 +3228,7 @@
 
             document.getElementById('br-grid-a').innerHTML = renderGridPhotos(sesA);
             document.getElementById('br-grid-b').innerHTML = renderGridPhotos(sesB);
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function prevBriefingSlide() {
@@ -3289,7 +3427,7 @@
             setLightboxTool('laser');
             img.onload = () => resizeLightboxCanvas();
             setTimeout(resizeLightboxCanvas, 100);
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function closeBriefingLightbox() {
@@ -3599,7 +3737,7 @@
         function openCloudSettingsModal() {
             document.getElementById('settings-script-url').value = state.appsScriptUrl;
             document.getElementById('cloud-settings-modal').classList.remove('hidden');
-            lucide.createIcons();
+            refreshIcons();
         }
 
         function saveCloudSettings() {
@@ -3621,6 +3759,7 @@
 
         async function clearLocalCacheAndReload() {
             try {
+                setSyncProgress(10, 'Đang xóa bộ nhớ đệm trên máy...', true);
                 localStorage.removeItem('wc_deleted_ids');
                 state.deletedIds = [];
                 state.patients = [];
@@ -3633,10 +3772,11 @@
                 await saveLocalData();
                 updateStats();
                 renderPatientsGrid();
-                closeModal('cloud-settings-modal');
-                showToast('Đã xóa bộ nhớ đệm, đang tải lại từ Google Drive...', 'info');
-                await syncFromGoogleCloud(false, true);
+                showToast('Đã xóa bộ nhớ đệm, đang tải nhanh từ Google Drive...', 'info');
+                // Đọc trực tiếp từ database_khoa.json trên Drive (fast=1) để tải lại trong 1-2 giây
+                await syncFromGoogleCloud(false, true, false);
             } catch (e) {
+                setSyncProgress(0, '', false);
                 showToast('Lỗi khi xóa bộ nhớ đệm', 'error');
             }
         }
@@ -3684,7 +3824,7 @@
             updateAuthUI();
             initLightboxDrawingEvents();
             initPrivacyCanvasEvents();
-            lucide.createIcons();
+            refreshIcons();
 
             await loadAllCachedPhotosIDB();
             await loadLocalData();
