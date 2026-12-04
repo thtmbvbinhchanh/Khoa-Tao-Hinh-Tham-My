@@ -1886,8 +1886,8 @@
                 const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
                 const sep = cleanUrl.includes('?') ? '&' : '?';
 
-                // Kênh 1: Fetch với credentials: 'omit' (tránh lỗi đa tài khoản Google trên Safari/Mobile)
-                const fetchDirect = async (targetUrl) => {
+                // Kênh 1: GET Fetch với credentials: 'omit'
+                const fetchDirectGet = async (targetUrl) => {
                     try {
                         const ctrl = new AbortController();
                         const t = setTimeout(() => ctrl.abort(), reqTimeout);
@@ -1907,9 +1907,32 @@
                     }
                 };
 
+                // Kênh 2: POST Fetch (Safari iOS thường cho phép POST text/plain sang Apps Script mượt hơn GET)
+                const fetchDirectPost = async (targetUrl) => {
+                    try {
+                        const ctrl = new AbortController();
+                        const t = setTimeout(() => ctrl.abort(), reqTimeout);
+                        const resp = await fetch(targetUrl, {
+                            method: 'POST',
+                            credentials: 'omit',
+                            redirect: 'follow',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ op: 'getAll', deepScan: runDeepFolderScan ? '1' : '0' }),
+                            signal: ctrl.signal
+                        });
+                        clearTimeout(t);
+                        if (!resp.ok) return null;
+                        const txt = await resp.text();
+                        return JSON.parse(txt);
+                    } catch (e) {
+                        return null;
+                    }
+                };
+
+                // Chạy đua đồng thời cả 3 kênh (GET + POST + JSONP) để điện thoại bắt được kết quả nhanh nhất
                 let rawPayload = await new Promise((resolve) => {
                     let settled = false;
-                    let pending = 2;
+                    let pending = 3;
                     const done = (res) => {
                         if (settled) return;
                         if (res && (Array.isArray(res) || res.db || res.status)) {
@@ -1920,20 +1943,23 @@
                             if (pending <= 0) resolve(null);
                         }
                     };
-                    fetchDirect(cleanUrl).then(done);
+                    fetchDirectGet(cleanUrl).then(done);
+                    fetchDirectPost(cleanUrl).then(done);
                     sendJsonpGet(params, reqTimeout).then(done);
                 });
 
                 // Nếu link lưu trên điện thoại là link cũ bị lỗi, tự động thử lại bằng DEFAULT_APPS_SCRIPT_URL
                 if (!rawPayload && cleanUrl !== DEFAULT_APPS_SCRIPT_URL) {
-                    rawPayload = await fetchDirect(DEFAULT_APPS_SCRIPT_URL);
+                    rawPayload = await fetchDirectGet(DEFAULT_APPS_SCRIPT_URL) || await fetchDirectPost(DEFAULT_APPS_SCRIPT_URL);
                     if (rawPayload) {
                         state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
                         localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
                     }
                 }
 
-                if (!rawPayload) throw new Error('Không kết nối được Drive trên điện thoại. Hãy kiểm tra lại link /exec trong Cài đặt (⚙️)');
+                if (!rawPayload) {
+                    throw new Error('Điện thoại chưa nhận được phản hồi từ Google Apps Script (hãy kiểm tra Wi-Fi/4G hoặc bấm "Dùng link mặc định" trong Cài đặt ⚙️)');
+                }
                 if (rawPayload.status === 'error') throw new Error(rawPayload.message || 'Lỗi từ Google Apps Script');
 
                 if (!silent) {
