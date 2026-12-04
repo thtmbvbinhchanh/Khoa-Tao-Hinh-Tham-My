@@ -1671,13 +1671,53 @@
             }
 
             if (cleanFid) {
-                const previewUrl = `https://drive.google.com/file/d/${cleanFid}/preview`;
-                const hCls = mode === 'briefing' ? 'w-full h-[55vh]' : 'w-full h-full';
-                return `<iframe src="${previewUrl}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"
-                    class="${hCls} border-0 bg-black"></iframe>`;
+                const vidSlotId = 'vid-slot-' + cleanFid + '-' + Math.floor(Math.random() * 100000);
+                const hCls = mode === 'briefing' ? 'w-full max-h-[62vh] mx-auto bg-black' : 'w-full h-full object-cover bg-black';
+                setTimeout(() => loadDriveVideoIntoSlot(vidSlotId, cleanFid, hCls), 30);
+                return `
+                    <div id="${vidSlotId}" class="w-full h-full min-h-[180px] bg-slate-950 flex flex-col items-center justify-center text-slate-300 gap-2 p-3">
+                        <svg class="animate-spin h-6 w-6 text-sky-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span class="text-xs font-semibold text-center">Đang tải video từ Drive Khoa...</span>
+                    </div>`;
             }
 
             return `<video src="${rawUrl}" controls playsinline class="w-full h-full object-cover bg-black"></video>`;
+        }
+
+        async function loadDriveVideoIntoSlot(slotId, fileId, videoClass) {
+            const slot = document.getElementById(slotId);
+            if (!slot || !fileId) return;
+
+            if (state.photoDataCache[fileId] && state.photoDataCache[fileId].startsWith('data:')) {
+                slot.outerHTML = `<video src="${state.photoDataCache[fileId]}" controls playsinline class="${videoClass}"></video>`;
+                return;
+            }
+
+            const dataUrl = await getOrFetchPhotoDataUrl(fileId);
+            const target = document.getElementById(slotId);
+            if (!target) return;
+
+            if (dataUrl && dataUrl.startsWith('data:')) {
+                target.outerHTML = `<video src="${dataUrl}" controls playsinline class="${videoClass}"></video>`;
+            } else {
+                target.innerHTML = `
+                    <p class="text-xs text-slate-400 text-center">Video đang xử lý trên Drive</p>
+                    <button type="button" onclick="retryLoadDriveVideo('${slotId}', '${escapeHtml(fileId)}', '${escapeHtml(videoClass)}')"
+                        class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
+                        Thử tải lại video
+                    </button>`;
+            }
+        }
+
+        function retryLoadDriveVideo(slotId, fileId, videoClass) {
+            const target = document.getElementById(slotId);
+            if (target) {
+                target.innerHTML = `<span class="text-xs text-sky-400 font-semibold animate-pulse">Đang tải lại video...</span>`;
+                loadDriveVideoIntoSlot(slotId, fileId, videoClass);
+            }
         }
 
         function getOrFetchPhotoDataUrl(fileId) {
