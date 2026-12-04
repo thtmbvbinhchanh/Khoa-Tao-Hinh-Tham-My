@@ -93,10 +93,27 @@
 
                 <div id="login-error-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
 
+                <!-- Thanh tiến trình & vòng xoay khi đang xác thực -->
+                <div id="login-progress-box" class="hidden space-y-1.5 bg-sky-50 border border-sky-200 p-3 rounded-xl">
+                    <div class="flex items-center justify-between text-xs font-bold text-sky-800">
+                        <span class="flex items-center gap-2">
+                            <svg class="animate-spin h-4 w-4 text-sky-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span id="login-progress-text">Đang kết nối máy chủ Khoa...</span>
+                        </span>
+                        <span id="login-progress-percent" class="font-extrabold text-sky-700">0%</span>
+                    </div>
+                    <div class="w-full bg-sky-200/70 rounded-full h-2 overflow-hidden">
+                        <div id="login-progress-bar" class="bg-sky-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
                 <button type="submit" id="btn-login-submit"
-                    class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow-md transition active:scale-95 flex items-center justify-center gap-2">
+                    class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-bold shadow-md transition active:scale-95 flex items-center justify-center gap-2">
                     <i data-lucide="log-in" class="w-4 h-4"></i>
-                    <span>Đăng Nhập Hệ Thống</span>
+                    <span id="btn-login-label">Đăng Nhập Hệ Thống</span>
                 </button>
             </form>
         </div>
@@ -1007,21 +1024,51 @@
             const emailInput = document.getElementById('login-email-input');
             const passInput = document.getElementById('login-password-input');
             const errBox = document.getElementById('login-error-box');
+            const progBox = document.getElementById('login-progress-box');
+            const progBar = document.getElementById('login-progress-bar');
+            const progPct = document.getElementById('login-progress-percent');
+            const progTxt = document.getElementById('login-progress-text');
             const btn = document.getElementById('btn-login-submit');
+            const btnLabel = document.getElementById('btn-login-label');
+
             const email = (emailInput.value || '').toLowerCase().trim();
             const password = (passInput.value || '').trim();
             if (!email || !password) return;
 
             errBox.classList.add('hidden');
+            progBox.classList.remove('hidden');
             btn.disabled = true;
+            if (btnLabel) btnLabel.textContent = 'Đang xác thực...';
+
+            let pct = 12;
+            const updateProg = (val, text) => {
+                pct = val;
+                if (progBar) progBar.style.width = `${pct}%`;
+                if (progPct) progPct.textContent = `${pct}%`;
+                if (progTxt && text) progTxt.textContent = text;
+            };
+            updateProg(15, 'Đang kết nối máy chủ Khoa...');
+
+            const progTimer = setInterval(() => {
+                if (pct < 85) {
+                    const step = pct < 50 ? 9 : 4;
+                    updateProg(Math.min(85, pct + step), pct < 45 ? 'Đang kiểm tra phân quyền...' : 'Đang xác thực mật khẩu...');
+                }
+            }, 350);
 
             try {
-                let res = await postToAppsScript({ op: 'authLogin', email, password }, 12000);
-                if (!res || res.opaque) {
-                    res = await sendJsonpGet({ op: 'authLogin', email, password }, 12000);
+                // Ưu tiên xác thực qua JSONP GET để tránh lỗi 302 Redirect của Google Apps Script
+                let res = await sendJsonpGet({ op: 'authLogin', email, password }, 16000);
+                if (!res || !res.status) {
+                    updateProg(70, 'Đang thử kênh dự phòng...');
+                    const postRes = await postToAppsScript({ op: 'authLogin', email, password }, 15000);
+                    if (postRes && !postRes.opaque) res = postRes;
                 }
 
+                clearInterval(progTimer);
+
                 if (res && res.status === 'ok') {
+                    updateProg(100, 'Xác thực thành công! Đang mở hệ thống...');
                     state.loggedInEmail = email;
                     localStorage.setItem('wc_logged_email', email);
                     localStorage.setItem('wc_local_pass_' + email, password);
@@ -1031,10 +1078,14 @@
                         document.getElementById('active-doctor-label').textContent = getDoctorName(res.user.doctorId);
                     }
                     passInput.value = '';
-                    updateAuthUI();
-                    showToast(isAdminUser() ? 'Đăng nhập thành công với quyền Quản trị Khoa' : `Xin chào ${email}! Đăng nhập thành công`, 'success');
+                    setTimeout(() => {
+                        progBox.classList.add('hidden');
+                        updateAuthUI();
+                    }, 300);
+                    showToast(isAdminUser() ? 'Đăng nhập thành công với quyền Quản trị Khoa' : `Xin chào ${res.user?.name || email}! Đăng nhập thành công`, 'success');
                     await syncFromGoogleCloud(false);
                 } else if (res && res.status === 'denied') {
+                    progBox.classList.add('hidden');
                     errBox.textContent = res.message || 'Tài khoản hoặc mật khẩu không chính xác.';
                     errBox.classList.remove('hidden');
                 } else {
@@ -1042,18 +1093,25 @@
                     const cachedAllowList = JSON.parse(localStorage.getItem('wc_allowed_emails') || '[]');
                     const isAllowedOffline = email === ADMIN_EMAIL || cachedAllowList.includes(email);
                     if (isAllowedOffline && savedLocalPass && password === savedLocalPass) {
+                        updateProg(100, 'Đăng nhập ngoại tuyến thành công...');
                         state.loggedInEmail = email;
                         localStorage.setItem('wc_logged_email', email);
                         passInput.value = '';
-                        updateAuthUI();
+                        setTimeout(() => {
+                            progBox.classList.add('hidden');
+                            updateAuthUI();
+                        }, 300);
                         showToast('Đăng nhập thành công (Chế độ ngoại tuyến)', 'info');
                     } else {
-                        errBox.textContent = 'Không thể xác thực tài khoản hoặc sai mật khẩu. Kiểm tra kết nối mạng và thử lại.';
+                        progBox.classList.add('hidden');
+                        errBox.textContent = 'Không thể kết nối máy chủ xác thực hoặc sai mật khẩu. Vui lòng kiểm tra mạng và thử lại.';
                         errBox.classList.remove('hidden');
                     }
                 }
             } finally {
+                clearInterval(progTimer);
                 btn.disabled = false;
+                if (btnLabel) btnLabel.textContent = 'Đăng Nhập Hệ Thống';
             }
         }
 
@@ -1074,19 +1132,28 @@
             if (btn) btn.disabled = true;
 
             try {
-                const res = await postToAppsScript({
+                let res = await sendJsonpGet({
                     op: 'changePassword',
                     email: state.loggedInEmail,
                     oldPassword,
                     newPassword
-                }, 12000);
+                }, 15000);
+
+                if (!res || !res.status) {
+                    res = await postToAppsScript({
+                        op: 'changePassword',
+                        email: state.loggedInEmail,
+                        oldPassword,
+                        newPassword
+                    }, 15000);
+                }
 
                 if (res && res.status === 'ok') {
                     localStorage.setItem('wc_local_pass_' + state.loggedInEmail, newPassword);
                     document.getElementById('cp-old-pass').value = '';
                     document.getElementById('cp-new-pass').value = '';
                     document.getElementById('cp-confirm-pass').value = '';
-                    showToast('Đã đổi mật khẩu thành công!', 'success');
+                    showToast('Đã đổi mật khẩu thành công & lưu trên hệ thống!', 'success');
                 } else {
                     showToast((res && res.message) || 'Không thể đổi mật khẩu, vui lòng kiểm tra mật khẩu hiện tại', 'error');
                 }
