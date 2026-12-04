@@ -1834,12 +1834,12 @@
             return pendingPatients.length;
         }
 
-        function sendJsonpGet(paramsObj, timeoutMs = 15000) {
+        function sendJsonpGet(paramsObj, timeoutMs = 20000) {
             return new Promise((resolve) => {
                 if (!state.appsScriptUrl) return resolve(null);
                 const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
                 const sep = cleanUrl.includes('?') ? '&' : '?';
-                const cbName = 'cb_get_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const cbName = 'cb_get_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
                 const queryParts = Object.entries(paramsObj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
                 queryParts.push(`callback=${cbName}`);
 
@@ -1853,9 +1853,79 @@
             });
         }
 
+        async function fetchCloudDatabase(params, timeoutMs) {
+            const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+            const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
+            const sep = cleanUrl.includes('?') ? '&' : '?';
+
+            const tryFetchGet = async (url) => {
+                try {
+                    const ctrl = new AbortController();
+                    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+                    const resp = await fetch(`${url}${sep}${qs}`, {
+                        method: 'GET',
+                        credentials: 'omit',
+                        redirect: 'follow',
+                        cache: 'no-store',
+                        signal: ctrl.signal
+                    });
+                    clearTimeout(t);
+                    if (!resp.ok) return null;
+                    return JSON.parse(await resp.text());
+                } catch (e) {
+                    return null;
+                }
+            };
+
+            const tryFetchPost = async (url) => {
+                try {
+                    const ctrl = new AbortController();
+                    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+                    const resp = await fetch(url, {
+                        method: 'POST',
+                        credentials: 'omit',
+                        redirect: 'follow',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ op: 'getAll', deepScan: params.deepScan || '0' }),
+                        signal: ctrl.signal
+                    });
+                    clearTimeout(t);
+                    if (!resp.ok) return null;
+                    return JSON.parse(await resp.text());
+                } catch (e) {
+                    return null;
+                }
+            };
+
+            // Đua đồng thời cả 3 kênh (JSONP + GET + POST) — giống hệt luồng chạy ổn định nhất
+            let result = await new Promise((resolve) => {
+                let settled = false;
+                let pending = 3;
+                const done = (res) => {
+                    if (settled) return;
+                    if (res && (Array.isArray(res) || res.db || res.status === 'ok' || res.status === 'error')) {
+                        settled = true;
+                        resolve(res);
+                    } else {
+                        pending--;
+                        if (pending <= 0) resolve(null);
+                    }
+                };
+                sendJsonpGet(params, timeoutMs).then(done);
+                tryFetchGet(cleanUrl).then(done);
+                tryFetchPost(cleanUrl).then(done);
+            });
+
+            if (!result && cleanUrl !== DEFAULT_APPS_SCRIPT_URL) {
+                result = await sendJsonpGet(params, timeoutMs) || await tryFetchGet(DEFAULT_APPS_SCRIPT_URL);
+            }
+            return result;
+        }
+
         async function syncFromGoogleCloud(silent = false, forceResetDeleted = false, runDeepFolderScan = false) {
             if (!state.appsScriptUrl || !state.loggedInEmail) return;
-            if (state.isUploading || (state.isSyncing && silent)) return;
+            if (state.isUploading) return;
+            if (state.isSyncing && silent) return;
             if (silent && !forceResetDeleted && Date.now() - state.lastMutationTime < 22000) return;
 
             state.isSyncing = true;
@@ -1882,83 +1952,16 @@
                 }
 
                 const reqTimeout = runDeepFolderScan ? 35000 : 25000;
-                const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-                const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
-                const sep = cleanUrl.includes('?') ? '&' : '?';
+                let rawPayload = await fetchCloudDatabase(params, reqTimeout);
 
-                // Kênh 1: GET Fetch với credentials: 'omit'
-                const fetchDirectGet = async (targetUrl) => {
-                    try {
-                        const ctrl = new AbortController();
-                        const t = setTimeout(() => ctrl.abort(), reqTimeout);
-                        const resp = await fetch(`${targetUrl}${sep}${qs}`, {
-                            method: 'GET',
-                            credentials: 'omit',
-                            redirect: 'follow',
-                            cache: 'no-store',
-                            signal: ctrl.signal
-                        });
-                        clearTimeout(t);
-                        if (!resp.ok) return null;
-                        const txt = await resp.text();
-                        return JSON.parse(txt);
-                    } catch (e) {
-                        return null;
-                    }
-                };
-
-                // Kênh 2: POST Fetch (Safari iOS thường cho phép POST text/plain sang Apps Script mượt hơn GET)
-                const fetchDirectPost = async (targetUrl) => {
-                    try {
-                        const ctrl = new AbortController();
-                        const t = setTimeout(() => ctrl.abort(), reqTimeout);
-                        const resp = await fetch(targetUrl, {
-                            method: 'POST',
-                            credentials: 'omit',
-                            redirect: 'follow',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ op: 'getAll', deepScan: runDeepFolderScan ? '1' : '0' }),
-                            signal: ctrl.signal
-                        });
-                        clearTimeout(t);
-                        if (!resp.ok) return null;
-                        const txt = await resp.text();
-                        return JSON.parse(txt);
-                    } catch (e) {
-                        return null;
-                    }
-                };
-
-                // Chạy đua đồng thời cả 3 kênh (GET + POST + JSONP) để điện thoại bắt được kết quả nhanh nhất
-                let rawPayload = await new Promise((resolve) => {
-                    let settled = false;
-                    let pending = 3;
-                    const done = (res) => {
-                        if (settled) return;
-                        if (res && (Array.isArray(res) || res.db || res.status)) {
-                            settled = true;
-                            resolve(res);
-                        } else {
-                            pending--;
-                            if (pending <= 0) resolve(null);
-                        }
-                    };
-                    fetchDirectGet(cleanUrl).then(done);
-                    fetchDirectPost(cleanUrl).then(done);
-                    sendJsonpGet(params, reqTimeout).then(done);
-                });
-
-                // Nếu link lưu trên điện thoại là link cũ bị lỗi, tự động thử lại bằng DEFAULT_APPS_SCRIPT_URL
-                if (!rawPayload && cleanUrl !== DEFAULT_APPS_SCRIPT_URL) {
-                    rawPayload = await fetchDirectGet(DEFAULT_APPS_SCRIPT_URL) || await fetchDirectPost(DEFAULT_APPS_SCRIPT_URL);
-                    if (rawPayload) {
-                        state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
-                        localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
-                    }
+                // Nếu lần gọi đầu vừa trùng lúc mạng chập chờn sau khi xóa cache, tự động thử lại thêm 1 nhịp
+                if (!rawPayload) {
+                    params._t = Date.now() + 1;
+                    rawPayload = await fetchCloudDatabase(params, reqTimeout);
                 }
 
                 if (!rawPayload) {
-                    throw new Error('Điện thoại chưa nhận được phản hồi từ Google Apps Script (hãy kiểm tra Wi-Fi/4G hoặc bấm "Dùng link mặc định" trong Cài đặt ⚙️)');
+                    throw new Error('Máy chủ Google Apps Script phản hồi chậm, vui lòng thử lại sau vài giây');
                 }
                 if (rawPayload.status === 'error') throw new Error(rawPayload.message || 'Lỗi từ Google Apps Script');
 
@@ -3809,6 +3812,7 @@
                 state.patients = [];
                 state.photoDataCache = {};
                 state.dischargedLoadedIds.clear();
+                state.isSyncing = false;
                 try {
                     const db = await openWoundCareIDB();
                     if (db.objectStoreNames.contains('photos')) db.transaction('photos', 'readwrite').objectStore('photos').clear();
@@ -3816,8 +3820,8 @@
                 await saveLocalData();
                 updateStats();
                 renderPatientsGrid();
-                showToast('Đã xóa bộ nhớ đệm, đang tải nhanh từ Google Drive...', 'info');
-                // Đọc trực tiếp từ database_khoa.json trên Drive (fast=1) để tải lại trong 1-2 giây
+                closeModal('cloud-settings-modal');
+                showToast('Đã xóa bộ nhớ đệm, đang đồng bộ lại từ Google Drive...', 'info');
                 await syncFromGoogleCloud(false, true, false);
             } catch (e) {
                 setSyncProgress(0, '', false);
