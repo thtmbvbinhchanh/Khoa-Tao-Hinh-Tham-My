@@ -163,11 +163,17 @@
                 <button onclick="openAuthModal()" id="btn-auth-panel"
                     title="Tài khoản &amp; Phân quyền"
                     class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition">
-                    <i data-lucide="user-cog" class="w-4 h-4 text-indigo-600"></i>
-                    <span id="logged-user-badge" class="hidden lg:inline max-w-[130px] truncate">Đăng nhập</span>
+                    <i data-lucide="shield" class="w-4 h-4 text-indigo-600"></i>
+                    <span id="logged-user-badge" class="hidden md:inline">Tài khoản</span>
                 </button>
 
-                <button onclick="openCloudSettingsModal()" title="Cài đặt &amp; Kết nối Drive"
+                <button onclick="forceReloadAllVisiblePhotos()" title="Tải lại toàn bộ hình ảnh bị lỗi hiển thị trên điện thoại"
+                    class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition active:scale-95 shrink-0">
+                    <i data-lucide="image-down" class="w-4 h-4 text-sky-600"></i>
+                    <span class="hidden lg:inline">Tải lại ảnh</span>
+                </button>
+
+                <button onclick="openCloudSettingsModal()" title="Cài đặt đồng bộ Google Drive"
                     class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                 </button>
@@ -532,6 +538,12 @@
                         class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1">
                         <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                         <span>Sửa thông tin</span>
+                    </button>
+
+                    <button onclick="forceReloadPatientPhotos(state.activePatientId)" title="Tải lại ảnh của bệnh nhân này"
+                        class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-600"></i>
+                        <span>Refresh ảnh</span>
                     </button>
 
                     <button onclick="openUpdateFromDetail()"
@@ -1608,7 +1620,8 @@
             const fileId = extractDriveFileId(url);
             if (!fileId) return url;
             if (state.photoDataCache[fileId]) return state.photoDataCache[fileId];
-            return `https://drive.google.com/thumbnail?id=${fileId}&sz=${size}`;
+            // Dùng lh3.googleusercontent.com giúp Safari iOS & Chrome Mobile tải ảnh nhanh và ít bị chặn cookie hơn
+            return `https://lh3.googleusercontent.com/d/${fileId}=${size}`;
         }
 
         function renderMediaElement(ph, rawUrl, fid, caption, mode = 'card') {
@@ -1619,8 +1632,9 @@
                 const imgUrl = normalizeDriveImageUrl(rawUrl, mode === 'briefing' ? 'w1600' : 'w800', ph?.id || '');
                 if (mode === 'card') {
                     return `<img src="${imgUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
+                        onload="this.classList.remove('opacity-0')"
                         onerror="handleDriveImgError(this, '${escapeHtml(rawUrl)}', '${escapeHtml(ph?.id || '')}')"
-                        class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`;
+                        class="w-full h-full object-cover bg-slate-200 group-hover:scale-105 transition duration-300">`;
                 }
                 if (mode === 'briefing') {
                     return `
@@ -1635,7 +1649,7 @@
                 return `<img src="${imgUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
                     onerror="handleDriveImgError(this, '${escapeHtml(rawUrl)}', '${escapeHtml(ph?.id || '')}')"
                     onclick="openBriefingLightbox('${escapeHtml(rawUrl)}', '${escapeHtml(caption)}', '${escapeHtml(ph?.id || '')}')"
-                    class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition">`;
+                    class="w-full h-full object-cover bg-slate-200 cursor-pointer group-hover:scale-105 transition">`;
             }
 
             if (rawUrl && (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:'))) {
@@ -1644,7 +1658,7 @@
             }
 
             if (mode === 'card') {
-                const posterUrl = cleanFid ? `https://drive.google.com/thumbnail?id=${cleanFid}&sz=w800` : '';
+                const posterUrl = cleanFid ? `https://lh3.googleusercontent.com/d/${cleanFid}=w800` : '';
                 return `
                     <img src="${posterUrl}" data-file-id="${escapeHtml(cleanFid)}" alt="${escapeHtml(caption)}"
                         onerror="this.style.display='none'"
@@ -1684,8 +1698,9 @@
 
         window.handleDriveImgError = function(imgEl, rawUrl, photoId = '') {
             if (!imgEl) return;
-            if (imgEl.dataset.fallbackDone === '1') return;
-            imgEl.dataset.fallbackDone = '1';
+            const step = parseInt(imgEl.dataset.retryStep || '0', 10);
+            if (step >= 3) return;
+            imgEl.dataset.retryStep = String(step + 1);
 
             if (photoId && state.photoDataCache[photoId]) {
                 imgEl.src = state.photoDataCache[photoId];
@@ -1698,26 +1713,95 @@
                 imgEl.src = state.photoDataCache[fileId];
                 return;
             }
+
+            // Bước 1: Thử link thumbnail chuẩn của Drive
+            if (step === 0) {
+                imgEl.src = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
+                return;
+            }
+
+            // Bước 2: Kéo trực tiếp ảnh Base64 qua Apps Script và lưu cache IndexedDB trên điện thoại
+            imgEl.classList.add('animate-pulse');
             getOrFetchPhotoDataUrl(fileId).then((dataUrl) => {
+                imgEl.classList.remove('animate-pulse');
                 if (dataUrl) {
                     if (photoId) state.photoDataCache[photoId] = dataUrl;
-                    imgEl.src = dataUrl;
+                    document.querySelectorAll(`img[data-file-id="${fileId}"]`).forEach(el => {
+                        el.src = dataUrl;
+                    });
                 }
-            }).catch(() => {});
+            }).catch(() => {
+                imgEl.classList.remove('animate-pulse');
+            });
         };
 
+        async function forceReloadAllVisiblePhotos() {
+            const imgs = Array.from(document.querySelectorAll('img[data-file-id]'));
+            const fileIds = Array.from(new Set(imgs.map(el => el.dataset.fileId).filter(Boolean)));
+            if (fileIds.length === 0) {
+                showToast('Không có ảnh Drive nào đang hiển thị để tải lại', 'info');
+                return;
+            }
+            showToast(`Đang tải lại ${fileIds.length} ảnh từ Google Drive...`, 'info');
+            let loaded = 0;
+            const CONCURRENCY = 3;
+            for (let i = 0; i < fileIds.length; i += CONCURRENCY) {
+                const chunk = fileIds.slice(i, i + CONCURRENCY);
+                await Promise.all(chunk.map(async (fid) => {
+                    delete state.photoDataCache[fid];
+                    const dataUrl = await getOrFetchPhotoDataUrl(fid);
+                    if (dataUrl) {
+                        loaded++;
+                        document.querySelectorAll(`img[data-file-id="${fid}"]`).forEach(el => {
+                            el.dataset.retryStep = '0';
+                            el.src = dataUrl;
+                        });
+                    }
+                }));
+            }
+            showToast(`Đã tải & lưu đệm thành công ${loaded}/${fileIds.length} ảnh!`, 'success');
+        }
+
+        async function forceReloadPatientPhotos(patientId) {
+            const pt = state.patients.find(p => p.id === patientId);
+            if (!pt) return;
+            const fileIds = [];
+            (pt.sessions || []).forEach(s => (s.photos || []).forEach(ph => {
+                if (!isVideoItem(ph)) {
+                    const fid = ph.fileId || extractDriveFileId(ph.dataUrl);
+                    if (fid && !fileIds.includes(fid)) fileIds.push(fid);
+                }
+            }));
+            if (fileIds.length === 0) return showToast('Ca này chưa có ảnh trên Drive', 'info');
+            showToast(`Đang tải lại ${fileIds.length} ảnh của ${pt.name}...`, 'info');
+            let loaded = 0;
+            for (const fid of fileIds) {
+                delete state.photoDataCache[fid];
+                const dataUrl = await getOrFetchPhotoDataUrl(fid);
+                if (dataUrl) {
+                    loaded++;
+                    document.querySelectorAll(`img[data-file-id="${fid}"]`).forEach(el => {
+                        el.dataset.retryStep = '0';
+                        el.src = dataUrl;
+                    });
+                }
+            }
+            showToast(`Đã làm mới ${loaded}/${fileIds.length} ảnh!`, 'success');
+        }
+
         function fetchPhotoViaAppsScript(fileId) {
-            return new Promise((resolve, reject) => {
+            return new Promise((resolve) => {
+                if (!state.appsScriptUrl) return resolve('');
                 const cbName = 'cb_photo_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                 const script = document.createElement('script');
-                const timer = setTimeout(() => { delete window[cbName]; script.remove(); reject(new Error('Timeout')); }, 15000);
+                const timer = setTimeout(() => { delete window[cbName]; script.remove(); resolve(''); }, 15000);
                 window[cbName] = (res) => {
                     clearTimeout(timer); delete window[cbName]; script.remove();
                     resolve(res && res.dataUrl ? res.dataUrl : '');
                 };
                 const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
                 script.src = `${state.appsScriptUrl}${sep}op=getPhoto&fileId=${encodeURIComponent(fileId)}&callback=${cbName}`;
-                script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); reject(new Error('Error')); };
+                script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); resolve(''); };
                 document.body.appendChild(script);
             });
         }
