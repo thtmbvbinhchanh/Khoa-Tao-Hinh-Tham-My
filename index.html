@@ -1834,27 +1834,28 @@
             return pendingPatients.length;
         }
 
-        function sendJsonpGet(paramsObj, timeoutMs = 12000) {
+        function sendJsonpGet(paramsObj, timeoutMs = 15000) {
             return new Promise((resolve) => {
                 if (!state.appsScriptUrl) return resolve(null);
-                const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
+                const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
+                const sep = cleanUrl.includes('?') ? '&' : '?';
                 const cbName = 'cb_get_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                 const queryParts = Object.entries(paramsObj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
                 queryParts.push(`callback=${cbName}`);
 
                 const s = document.createElement('script');
+                s.async = true;
                 const t = setTimeout(() => { delete window[cbName]; s.remove(); resolve(null); }, timeoutMs);
                 window[cbName] = (res) => { clearTimeout(t); delete window[cbName]; s.remove(); resolve(res); };
-                s.src = `${state.appsScriptUrl}${sep}${queryParts.join('&')}`;
+                s.src = `${cleanUrl}${sep}${queryParts.join('&')}`;
                 s.onerror = () => { clearTimeout(t); delete window[cbName]; s.remove(); resolve(null); };
-                document.body.appendChild(s);
+                (document.head || document.body).appendChild(s);
             });
         }
 
         async function syncFromGoogleCloud(silent = false, forceResetDeleted = false, runDeepFolderScan = false) {
             if (!state.appsScriptUrl || !state.loggedInEmail) return;
             if (state.isUploading || (state.isSyncing && silent)) return;
-            // Chỉ trì hoãn ở chế độ tự động ngầm (silent); nếu người dùng chủ động bấm nút Đồng bộ thì chạy ngay
             if (silent && !forceResetDeleted && Date.now() - state.lastMutationTime < 22000) return;
 
             state.isSyncing = true;
@@ -1880,25 +1881,33 @@
                     params.deepScan = '1';
                 }
 
-                // Chạy đua song song Fetch trực tiếp & JSONP với timeout đủ rộng (22s cho lần khởi động Apps Script)
-                const reqTimeout = runDeepFolderScan ? 35000 : 22000;
+                const reqTimeout = runDeepFolderScan ? 35000 : 25000;
                 const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-                const sep = state.appsScriptUrl.includes('?') ? '&' : '?';
+                const cleanUrl = state.appsScriptUrl.trim().replace(/\/a\/[^/]+\/macros\//, '/macros/');
+                const sep = cleanUrl.includes('?') ? '&' : '?';
 
-                const fetchDirect = async () => {
+                // Kênh 1: Fetch với credentials: 'omit' (tránh lỗi đa tài khoản Google trên Safari/Mobile)
+                const fetchDirect = async (targetUrl) => {
                     try {
                         const ctrl = new AbortController();
                         const t = setTimeout(() => ctrl.abort(), reqTimeout);
-                        const resp = await fetch(`${state.appsScriptUrl}${sep}${qs}`, { redirect: 'follow', signal: ctrl.signal });
+                        const resp = await fetch(`${targetUrl}${sep}${qs}`, {
+                            method: 'GET',
+                            credentials: 'omit',
+                            redirect: 'follow',
+                            cache: 'no-store',
+                            signal: ctrl.signal
+                        });
                         clearTimeout(t);
                         if (!resp.ok) return null;
-                        return await resp.json();
+                        const txt = await resp.text();
+                        return JSON.parse(txt);
                     } catch (e) {
                         return null;
                     }
                 };
 
-                const rawPayload = await new Promise((resolve) => {
+                let rawPayload = await new Promise((resolve) => {
                     let settled = false;
                     let pending = 2;
                     const done = (res) => {
@@ -1911,11 +1920,20 @@
                             if (pending <= 0) resolve(null);
                         }
                     };
-                    fetchDirect().then(done);
+                    fetchDirect(cleanUrl).then(done);
                     sendJsonpGet(params, reqTimeout).then(done);
                 });
 
-                if (!rawPayload) throw new Error('Máy chủ Google Apps Script chưa phản hồi (kiểm tra lại link /exec hoặc quyền Anyone)');
+                // Nếu link lưu trên điện thoại là link cũ bị lỗi, tự động thử lại bằng DEFAULT_APPS_SCRIPT_URL
+                if (!rawPayload && cleanUrl !== DEFAULT_APPS_SCRIPT_URL) {
+                    rawPayload = await fetchDirect(DEFAULT_APPS_SCRIPT_URL);
+                    if (rawPayload) {
+                        state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+                        localStorage.setItem('wc_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+                    }
+                }
+
+                if (!rawPayload) throw new Error('Không kết nối được Drive trên điện thoại. Hãy kiểm tra lại link /exec trong Cài đặt (⚙️)');
                 if (rawPayload.status === 'error') throw new Error(rawPayload.message || 'Lỗi từ Google Apps Script');
 
                 if (!silent) {
