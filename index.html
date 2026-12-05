@@ -1675,12 +1675,22 @@
                 const hCls = mode === 'briefing' ? 'w-full max-h-[62vh] mx-auto bg-black' : 'w-full h-full object-cover bg-black';
                 setTimeout(() => loadDriveVideoIntoSlot(vidSlotId, cleanFid, hCls), 30);
                 return `
-                    <div id="${vidSlotId}" class="w-full h-full min-h-[180px] bg-slate-950 flex flex-col items-center justify-center text-slate-300 gap-2 p-3">
-                        <svg class="animate-spin h-6 w-6 text-sky-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        <span class="text-xs font-semibold text-center">Đang tải video từ Drive Khoa...</span>
+                    <div id="${vidSlotId}" class="w-full h-full min-h-[190px] bg-slate-950 flex flex-col items-center justify-center text-slate-200 gap-2.5 p-4">
+                        <div class="flex items-center gap-2 text-xs font-bold text-sky-400">
+                            <svg class="animate-spin h-4 w-4 text-sky-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span id="${vidSlotId}-label">Đang tải video từ Drive...</span>
+                            <span id="${vidSlotId}-pct" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-extrabold">5%</span>
+                        </div>
+                        <div class="w-44 max-w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                            <div id="${vidSlotId}-bar" class="bg-sky-500 h-1.5 rounded-full transition-all duration-300" style="width: 5%"></div>
+                        </div>
+                        <button type="button" onclick="retryLoadDriveVideo('${vidSlotId}', '${escapeHtml(cleanFid)}', '${escapeHtml(hCls)}')"
+                            class="mt-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700 transition">
+                            Refresh video
+                        </button>
                     </div>`;
             }
 
@@ -1696,26 +1706,63 @@
                 return;
             }
 
+            let curPct = 8;
+            const updateVidProg = (pct, text) => {
+                curPct = pct;
+                const bar = document.getElementById(`${slotId}-bar`);
+                const pctEl = document.getElementById(`${slotId}-pct`);
+                const lblEl = document.getElementById(`${slotId}-label`);
+                if (bar) bar.style.width = `${pct}%`;
+                if (pctEl) pctEl.textContent = `${pct}%`;
+                if (lblEl && text) lblEl.textContent = text;
+            };
+
+            const vidTimer = setInterval(() => {
+                if (!document.getElementById(slotId)) {
+                    clearInterval(vidTimer);
+                    return;
+                }
+                if (curPct < 90) {
+                    const step = curPct < 45 ? 8 : (curPct < 75 ? 4 : 2);
+                    updateVidProg(Math.min(90, curPct + step), curPct > 65 ? 'Đang giải mã luồng video...' : 'Đang tải video từ Drive...');
+                }
+            }, 350);
+
             const dataUrl = await getOrFetchPhotoDataUrl(fileId);
+            clearInterval(vidTimer);
+
             const target = document.getElementById(slotId);
             if (!target) return;
 
             if (dataUrl && dataUrl.startsWith('data:')) {
-                target.outerHTML = `<video src="${dataUrl}" controls playsinline class="${videoClass}"></video>`;
+                updateVidProg(100, 'Hoàn tất 100%!');
+                setTimeout(() => {
+                    const t2 = document.getElementById(slotId);
+                    if (t2) t2.outerHTML = `<video src="${dataUrl}" controls playsinline class="${videoClass}"></video>`;
+                }, 150);
             } else {
                 target.innerHTML = `
-                    <p class="text-xs text-slate-400 text-center">Video đang xử lý trên Drive</p>
+                    <p class="text-xs text-rose-400 font-semibold text-center">Tải video bị gián đoạn (0%)</p>
                     <button type="button" onclick="retryLoadDriveVideo('${slotId}', '${escapeHtml(fileId)}', '${escapeHtml(videoClass)}')"
                         class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
-                        Thử tải lại video
+                        Refresh tải lại video
                     </button>`;
             }
         }
 
         function retryLoadDriveVideo(slotId, fileId, videoClass) {
+            delete state.photoDataCache[fileId];
+            pendingPhotoFetches.delete(fileId);
             const target = document.getElementById(slotId);
             if (target) {
-                target.innerHTML = `<span class="text-xs text-sky-400 font-semibold animate-pulse">Đang tải lại video...</span>`;
+                target.innerHTML = `
+                    <div class="flex items-center gap-2 text-xs font-bold text-sky-400">
+                        <span id="${slotId}-label">Đang tải lại video...</span>
+                        <span id="${slotId}-pct" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-extrabold">5%</span>
+                    </div>
+                    <div class="w-44 max-w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                        <div id="${slotId}-bar" class="bg-sky-500 h-1.5 rounded-full transition-all duration-300" style="width: 5%"></div>
+                    </div>`;
                 loadDriveVideoIntoSlot(slotId, fileId, videoClass);
             }
         }
@@ -1782,14 +1829,18 @@
                 showToast('Không có ảnh Drive nào đang hiển thị để tải lại', 'info');
                 return;
             }
-            showToast(`Đang tải lại ${fileIds.length} ảnh từ Google Drive...`, 'info');
+            let doneCount = 0;
             let loaded = 0;
+            setSyncProgress(5, `Đang tải lại 0/${fileIds.length} ảnh...`, true);
+
             const CONCURRENCY = 3;
             for (let i = 0; i < fileIds.length; i += CONCURRENCY) {
                 const chunk = fileIds.slice(i, i + CONCURRENCY);
                 await Promise.all(chunk.map(async (fid) => {
                     delete state.photoDataCache[fid];
+                    pendingPhotoFetches.delete(fid);
                     const dataUrl = await getOrFetchPhotoDataUrl(fid);
+                    doneCount++;
                     if (dataUrl) {
                         loaded++;
                         document.querySelectorAll(`img[data-file-id="${fid}"]`).forEach(el => {
@@ -1797,9 +1848,12 @@
                             el.src = dataUrl;
                         });
                     }
+                    const pct = Math.round((doneCount / fileIds.length) * 100);
+                    setSyncProgress(pct, `Đang tải ảnh ${doneCount}/${fileIds.length}...`, true);
                 }));
             }
-            showToast(`Đã tải & lưu đệm thành công ${loaded}/${fileIds.length} ảnh!`, 'success');
+            setTimeout(() => setSyncProgress(100, '', false), 1200);
+            showToast(`Đã tải & lưu đệm thành công ${loaded}/${fileIds.length} ảnh (100%)!`, 'success');
         }
 
         async function forceReloadPatientPhotos(patientId) {
@@ -1813,11 +1867,15 @@
                 }
             }));
             if (fileIds.length === 0) return showToast('Ca này chưa có ảnh trên Drive', 'info');
-            showToast(`Đang tải lại ${fileIds.length} ảnh của ${pt.name}...`, 'info');
+            let doneCount = 0;
             let loaded = 0;
+            setSyncProgress(5, `Đang tải lại 0/${fileIds.length} ảnh...`, true);
+
             for (const fid of fileIds) {
                 delete state.photoDataCache[fid];
+                pendingPhotoFetches.delete(fid);
                 const dataUrl = await getOrFetchPhotoDataUrl(fid);
+                doneCount++;
                 if (dataUrl) {
                     loaded++;
                     document.querySelectorAll(`img[data-file-id="${fid}"]`).forEach(el => {
@@ -1825,8 +1883,11 @@
                         el.src = dataUrl;
                     });
                 }
+                const pct = Math.round((doneCount / fileIds.length) * 100);
+                setSyncProgress(pct, `Đang tải ảnh ${doneCount}/${fileIds.length}...`, true);
             }
-            showToast(`Đã làm mới ${loaded}/${fileIds.length} ảnh!`, 'success');
+            setTimeout(() => setSyncProgress(100, '', false), 1200);
+            showToast(`Đã làm mới ${loaded}/${fileIds.length} ảnh (100%)!`, 'success');
         }
 
         function fetchPhotoViaAppsScript(fileId) {
