@@ -48,12 +48,65 @@
 
         .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
 
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
         @media print {
+            html, body {
+                width: 100%;
+                height: auto;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
             body * { visibility: hidden; }
             #briefing-modal, #briefing-modal * { visibility: visible; }
             #briefing-modal {
-                position: absolute; left: 0; top: 0; width: 100%; height: auto;
-                background: #ffffff !important; color: #0f172a !important;
+                position: static !important;
+                display: block !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+            }
+            #briefing-modal > div:last-child {
+                display: grid !important;
+                grid-template-columns: 7fr 5fr !important;
+                gap: 12px !important;
+                padding: 0 !important;
+                max-width: 100% !important;
+                overflow: visible !important;
+            }
+            #briefing-modal .bg-slate-900,
+            #briefing-modal .bg-slate-950 {
+                background: #f8fafc !important;
+                border-color: #cbd5e1 !important;
+                color: #0f172a !important;
+            }
+            #briefing-modal .text-white,
+            #briefing-modal .text-slate-100,
+            #briefing-modal .text-slate-200,
+            #briefing-modal .text-slate-300 {
+                color: #0f172a !important;
+            }
+            #briefing-modal img {
+                max-height: 48vh !important;
+                width: 100% !important;
+                object-fit: contain !important;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            #briefing-modal textarea {
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #0f172a !important;
+                min-height: 90px !important;
             }
             .no-print { display: none !important; }
         }
@@ -3462,7 +3515,167 @@
         }
 
         function printBriefingPDF() {
-            window.print();
+            const pt = state.briefingList[state.briefingIndex];
+            if (!pt) return showToast('Không có dữ liệu ca bệnh để in PDF', 'error');
+
+            const sessions = pt.sessions || [];
+            const idxA = parseInt(document.getElementById('br-session-a')?.value || '0', 10);
+            const idxB = parseInt(document.getElementById('br-session-b')?.value || String(Math.max(0, sessions.length - 1)), 10);
+            const sesA = sessions[idxA];
+            const sesB = sessions[idxB] || sessions[sessions.length - 1];
+            const directive = (document.getElementById('br-directive-input')?.value || pt.directive || '').trim();
+
+            const renderPrintPhotos = (ses, title) => {
+                if (!ses || !ses.photos?.length) {
+                    return `<div class="empty-box">Chưa có hình ảnh (${escapeHtml(title)})</div>`;
+                }
+                const imgs = ses.photos.filter(ph => !isVideoItem(ph));
+                if (imgs.length === 0) {
+                    return `<div class="empty-box">Chỉ có tệp video trong đợt này</div>`;
+                }
+                const cols = imgs.length === 1 ? '1fr' : '1fr 1fr';
+                return `
+                    <div class="photo-grid" style="grid-template-columns: ${cols};">
+                        ${imgs.map((ph, i) => {
+                            const src = normalizeDriveImageUrl(ph.dataUrl, 'w1600', ph.id);
+                            return `
+                                <div class="photo-card">
+                                    <img src="${src}" alt="Góc ${i + 1}">
+                                    <div class="photo-label">${escapeHtml(title)} - Góc ${i + 1}</div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+            };
+
+            const mediaHtml = state.briefingMode === 'sidebyside'
+                ? `
+                    <div class="compare-grid">
+                        <div>
+                            <div class="section-tag amber">TRƯỚC ĐIỀU TRỊ (${escapeHtml(sesA?.date || '')})</div>
+                            ${renderPrintPhotos(sesA, sesA?.milestone || 'Mốc trước')}
+                        </div>
+                        <div>
+                            <div class="section-tag emerald">HIỆN TẠI (${escapeHtml(sesB?.date || '')})</div>
+                            ${renderPrintPhotos(sesB, sesB?.milestone || 'Mốc hiện tại')}
+                        </div>
+                    </div>
+                `
+                : `
+                    <div>
+                        <div class="section-tag sky">${escapeHtml(sesB?.milestone || 'Đợt mới nhất')} (${escapeHtml(sesB?.date || '')})</div>
+                        ${renderPrintPhotos(sesB, sesB?.milestone || 'Mới nhất')}
+                    </div>
+                `;
+
+            const win = window.open('', '_blank', 'width=1200,height=800');
+            if (!win) {
+                return showToast('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép mở Popup để in PDF!', 'error');
+            }
+
+            win.document.write(`
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Giao ban - ${escapeHtml(formatPatientNameUpper(pt.name))}</title>
+    <style>
+        @page { size: A4 landscape; margin: 10mm; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0; padding: 0; color: #0f172a; background: #ffffff;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        }
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #0f172a; color: #ffffff; padding: 10px 16px; border-radius: 8px; margin-bottom: 12px;
+        }
+        .header h1 { margin: 0; font-size: 16px; letter-spacing: 0.3px; }
+        .header span { font-size: 12px; color: #bae6fd; font-weight: 600; }
+        .layout { display: grid; grid-template-columns: 7.2fr 4.8fr; gap: 14px; align-items: start; }
+        .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .section-tag {
+            font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 6px;
+            display: inline-block; margin-bottom: 6px; text-transform: uppercase;
+        }
+        .sky { background: #e0f2fe; color: #0369a1; }
+        .amber { background: #fef3c7; color: #92400e; }
+        .emerald { background: #d1fae5; color: #065f46; }
+        .photo-grid { display: grid; gap: 8px; }
+        .photo-card {
+            border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #f8fafc;
+            page-break-inside: avoid; break-inside: avoid;
+        }
+        .photo-card img {
+            width: 100%; height: 210px; object-fit: contain; background: #0f172a; display: block;
+        }
+        .photo-label {
+            font-size: 10px; font-weight: 700; text-align: center; padding: 4px; color: #334155; background: #f1f5f9;
+        }
+        .empty-box {
+            border: 1px dashed #94a3b8; border-radius: 8px; padding: 40px 10px;
+            text-align: center; color: #64748b; font-size: 12px;
+        }
+        .panel {
+            border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+            background: #f8fafc; page-break-inside: avoid; break-inside: avoid;
+        }
+        .panel h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; color: #0369a1; }
+        .panel p { margin: 3px 0; font-size: 12px; line-height: 1.45; }
+        .directive-panel { background: #fffbeb; border-color: #f59e0b; }
+        .directive-panel h3 { color: #b45309; }
+        .directive-panel p { font-weight: 600; color: #78350f; white-space: pre-wrap; }
+        .no-print { text-align: right; margin-bottom: 8px; }
+        .print-btn {
+            background: #0284c7; color: #fff; border: none; padding: 7px 14px;
+            border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px;
+        }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <button class="print-btn" onclick="window.print()">In / Lưu thành PDF (A4 Ngang)</button>
+    </div>
+    <div class="header">
+        <h1>GIAO BAN KHOA TẠO HÌNH THẨM MỸ</h1>
+        <span>Ngày in: ${formatDateVN(new Date())}</span>
+    </div>
+    <div class="layout">
+        <div>${mediaHtml}</div>
+        <div>
+            <div class="panel">
+                <h3>Thông tin hành chính &amp; Chẩn đoán</h3>
+                <p><strong>Bệnh nhân:</strong> ${escapeHtml(formatPatientNameUpper(pt.name))} ${pt.birthYear ? `(SN ${escapeHtml(String(pt.birthYear))})` : ''}</p>
+                <p><strong>Giường / HSBA:</strong> ${escapeHtml(pt.bed || '—')} / ${escapeHtml(pt.hsba || '—')}</p>
+                <p><strong>BS phụ trách:</strong> ${escapeHtml(getDoctorName(pt.doctorId))}</p>
+                <p><strong>Chẩn đoán:</strong> ${escapeHtml(pt.diagnosis || 'Chưa cập nhật')}</p>
+            </div>
+            ${sesB ? `
+            <div class="panel">
+                <h3>Diễn tiến mới nhất (${escapeHtml(sesB.date || '')})</h3>
+                <p><strong>Mốc:</strong> ${escapeHtml(sesB.milestone || '')}</p>
+                ${sesB.statuses?.length ? `<p><strong>Tình trạng:</strong> ${escapeHtml(sesB.statuses.join(', '))}</p>` : ''}
+                ${sesB.methods?.length ? `<p><strong>Xử trí:</strong> ${escapeHtml(sesB.methods.join(', '))}</p>` : ''}
+                ${sesB.note ? `<p><strong>Ghi chú:</strong> <em>"${escapeHtml(sesB.note)}"</em></p>` : ''}
+            </div>` : ''}
+            <div class="panel directive-panel">
+                <h3>Chỉ đạo / Hướng xử trí giao ban</h3>
+                <p>${escapeHtml(directive || 'Chưa có ghi chú chỉ đạo')}</p>
+            </div>
+        </div>
+    </div>
+    <script>
+        window.onload = function() {
+            setTimeout(function() { window.print(); }, 450);
+        };
+    <\/script>
+</body>
+</html>
+            `);
+            win.document.close();
         }
 
         async function resolveImageForPPTX(ph, timeoutMs = 5000) {
@@ -3521,15 +3734,15 @@
                     slide.background = { color: 'F8FAFC' };
 
                     slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.55, fill: { color: '0F172A' } });
-                    slide.addText('GIAO BAN KHOA TẠO HÌNH THẨM MỸ', { x: 0.4, y: 0.1, w: 8, h: 0.35, fontSize: 13, bold: true, color: '38BDF8' });
-                    slide.addText(formatDateVN(new Date()), { x: 10.5, y: 0.1, w: 2.4, h: 0.35, fontSize: 12, color: 'CBD5E1', align: 'right' });
+                    slide.addText('GIAO BAN KHOA TẠO HÌNH THẨM MỸ', { x: 0.35, y: 0.1, w: 8, h: 0.35, fontSize: 13, bold: true, color: '38BDF8' });
+                    slide.addText(formatDateVN(new Date()), { x: 10.4, y: 0.1, w: 2.55, h: 0.35, fontSize: 11.5, color: 'CBD5E1', align: 'right' });
 
-                    slide.addText(`${formatPatientNameUpper(pt.name)}${pt.birthYear ? ' (SN ' + pt.birthYear + ')' : ''}`, { x: 0.4, y: 0.7, w: 5.2, h: 0.45, fontSize: 20, bold: true, color: '0F172A' });
-                    slide.addText(`Giường: ${pt.bed || '—'}  |  HSBA: ${pt.hsba || '—'}  |  BS: ${getDoctorName(pt.doctorId)}`, { x: 0.4, y: 1.15, w: 5.2, h: 0.35, fontSize: 12, bold: true, color: '0284C7' });
+                    slide.addText(`${formatPatientNameUpper(pt.name)}${pt.birthYear ? ' (SN ' + pt.birthYear + ')' : ''}`, { x: 0.35, y: 0.65, w: 5.15, h: 0.45, fontSize: 18, bold: true, color: '0F172A', fit: 'shrink' });
+                    slide.addText(`Giường: ${pt.bed || '—'}  |  HSBA: ${pt.hsba || '—'}  |  BS: ${getDoctorName(pt.doctorId)}`, { x: 0.35, y: 1.12, w: 5.15, h: 0.32, fontSize: 11, bold: true, color: '0284C7', fit: 'shrink' });
 
-                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 1.6, w: 5.1, h: 1.35, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 } });
-                    slide.addText('CHẨN ĐOÁN:', { x: 0.55, y: 1.7, w: 4.8, h: 0.25, fontSize: 10, bold: true, color: '64748B' });
-                    slide.addText(pt.diagnosis || 'Chưa cập nhật chẩn đoán', { x: 0.55, y: 1.98, w: 4.8, h: 0.85, fontSize: 13, color: '1E293B', valign: 'top' });
+                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.35, y: 1.52, w: 5.15, h: 1.38, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 } });
+                    slide.addText('CHẨN ĐOÁN:', { x: 0.5, y: 1.62, w: 4.85, h: 0.24, fontSize: 10, bold: true, color: '64748B' });
+                    slide.addText(pt.diagnosis || 'Chưa cập nhật chẩn đoán', { x: 0.5, y: 1.88, w: 4.85, h: 0.92, fontSize: 12, color: '1E293B', valign: 'top', fit: 'shrink' });
 
                     const sessions = pt.sessions || [];
                     const latestSes = sessions[sessions.length - 1];
@@ -3542,13 +3755,13 @@
                         ].filter(Boolean).join('\n')
                         : 'Chưa có đợt đánh giá';
 
-                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 3.1, w: 5.1, h: 2.1, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 } });
-                    slide.addText('DIỄN TIẾN LÂM SÀNG MỚI NHẤT:', { x: 0.55, y: 3.2, w: 4.8, h: 0.25, fontSize: 10, bold: true, color: '0284C7' });
-                    slide.addText(statusText, { x: 0.55, y: 3.48, w: 4.8, h: 1.6, fontSize: 11.5, color: '334155', valign: 'top' });
+                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.35, y: 3.04, w: 5.15, h: 2.15, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 } });
+                    slide.addText('DIỄN TIẾN LÂM SÀNG MỚI NHẤT:', { x: 0.5, y: 3.14, w: 4.85, h: 0.24, fontSize: 10, bold: true, color: '0284C7' });
+                    slide.addText(statusText, { x: 0.5, y: 3.4, w: 4.85, h: 1.68, fontSize: 11, color: '334155', valign: 'top', fit: 'shrink' });
 
-                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 5.35, w: 5.1, h: 1.75, fill: { color: 'FEF3C7' }, line: { color: 'F59E0B', width: 1 } });
-                    slide.addText('CHỈ ĐẠO / HƯỚNG XỬ TRÍ GIAO BAN:', { x: 0.55, y: 5.45, w: 4.8, h: 0.25, fontSize: 10, bold: true, color: 'B45309' });
-                    slide.addText(pt.directive || 'Chưa có ghi chú chỉ đạo', { x: 0.55, y: 5.75, w: 4.8, h: 1.25, fontSize: 12.5, bold: true, color: '78350F', valign: 'top' });
+                    slide.addShape(pptx.ShapeType.roundRect, { x: 0.35, y: 5.33, w: 5.15, h: 1.78, fill: { color: 'FEF3C7' }, line: { color: 'F59E0B', width: 1 } });
+                    slide.addText('CHỈ ĐẠO / HƯỚNG XỬ TRÍ GIAO BAN:', { x: 0.5, y: 5.43, w: 4.85, h: 0.24, fontSize: 10, bold: true, color: 'B45309' });
+                    slide.addText(pt.directive || 'Chưa có ghi chú chỉ đạo', { x: 0.5, y: 5.7, w: 4.85, h: 1.32, fontSize: 11.5, bold: true, color: '78350F', valign: 'top', fit: 'shrink' });
 
                     const photosToEmbed = [];
                     if (latestSes && latestSes.photos?.length) {
@@ -3562,22 +3775,24 @@
                     }
 
                     if (photosToEmbed.length === 0) {
-                        slide.addShape(pptx.ShapeType.roundRect, { x: 5.8, y: 0.75, w: 7.1, h: 6.35, fill: { color: 'E2E8F0' } });
-                        slide.addText('Chưa có hình ảnh vết thương', { x: 5.8, y: 3.6, w: 7.1, h: 0.5, fontSize: 16, bold: true, color: '64748B', align: 'center' });
+                        slide.addShape(pptx.ShapeType.roundRect, { x: 5.75, y: 0.72, w: 7.2, h: 6.38, fill: { color: 'E2E8F0' } });
+                        slide.addText('Chưa có hình ảnh vết thương', { x: 5.75, y: 3.6, w: 7.2, h: 0.5, fontSize: 15, bold: true, color: '64748B', align: 'center' });
                     } else if (photosToEmbed.length === 1) {
-                        slide.addImage({ data: photosToEmbed[0].data, x: 5.8, y: 0.75, w: 7.1, h: 5.9, sizing: { type: 'contain', w: 7.1, h: 5.9 } });
-                        slide.addText(photosToEmbed[0].label, { x: 5.8, y: 6.72, w: 7.1, h: 0.35, fontSize: 12, bold: true, color: '0F172A', align: 'center' });
+                        slide.addShape(pptx.ShapeType.roundRect, { x: 5.75, y: 0.72, w: 7.2, h: 6.38, fill: { color: 'FFFFFF' }, line: { color: 'E2E8F0', width: 1 } });
+                        slide.addImage({ data: photosToEmbed[0].data, x: 5.88, y: 0.85, w: 6.94, h: 5.75, sizing: { type: 'contain', w: 6.94, h: 5.75 } });
+                        slide.addText(photosToEmbed[0].label, { x: 5.88, y: 6.66, w: 6.94, h: 0.34, fontSize: 11, bold: true, color: '0F172A', align: 'center' });
                     } else {
                         const positions = [
-                            { x: 5.8, y: 0.75, w: 3.45, h: 2.75 },
-                            { x: 9.45, y: 0.75, w: 3.45, h: 2.75 },
-                            { x: 5.8, y: 4.0, w: 3.45, h: 2.75 },
-                            { x: 9.45, y: 4.0, w: 3.45, h: 2.75 }
+                            { x: 5.75, y: 0.72, w: 3.5, h: 2.75 },
+                            { x: 9.45, y: 0.72, w: 3.5, h: 2.75 },
+                            { x: 5.75, y: 3.95, w: 3.5, h: 2.75 },
+                            { x: 9.45, y: 3.95, w: 3.5, h: 2.75 }
                         ];
                         photosToEmbed.forEach((item, idx) => {
                             const pos = positions[idx];
-                            slide.addImage({ data: item.data, x: pos.x, y: pos.y, w: pos.w, h: pos.h, sizing: { type: 'contain', w: pos.w, h: pos.h } });
-                            slide.addText(item.label, { x: pos.x, y: pos.y + pos.h + 0.04, w: pos.w, h: 0.28, fontSize: 10.5, bold: true, color: '1E293B', align: 'center' });
+                            slide.addShape(pptx.ShapeType.roundRect, { x: pos.x, y: pos.y, w: pos.w, h: pos.h + 0.34, fill: { color: 'FFFFFF' }, line: { color: 'E2E8F0', width: 1 } });
+                            slide.addImage({ data: item.data, x: pos.x + 0.08, y: pos.y + 0.08, w: pos.w - 0.16, h: pos.h - 0.12, sizing: { type: 'contain', w: pos.w - 0.16, h: pos.h - 0.12 } });
+                            slide.addText(item.label, { x: pos.x + 0.06, y: pos.y + pos.h, w: pos.w - 0.12, h: 0.28, fontSize: 9.5, bold: true, color: '1E293B', align: 'center', fit: 'shrink' });
                         });
                     }
                 }
