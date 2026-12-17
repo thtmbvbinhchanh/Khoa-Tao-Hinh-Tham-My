@@ -171,11 +171,11 @@
                     class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition active:scale-95 shrink-0">
                     <i data-lucide="image-down" class="w-4 h-4 text-sky-600"></i>
                     <span class="hidden lg:inline">Tải lại ảnh</span>
-                </button>
-
-                <button onclick="openCloudSettingsModal()" title="Cài đặt đồng bộ Google Drive"
-                    class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
-                    <i data-lucide="settings" class="w-4 h-4"></i>
+                <button onclick="openBriefingLightbox" class="hidden"></button>
+                <button onclick="requestCloseBriefingMode()"
+                    class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                    <span>Thoát</span>
                 </button>
             </div>
         </div>
@@ -184,7 +184,7 @@
     <!-- ================= MAIN WORKSPACE ================= -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
 
-        <!-- KPI Summary Bar (Thu nhỏ Đã xuất viện, mở rộng Đang điều trị kèm chi tiết từng BS) -->
+        <!-- KPI Summary Bar -->
         <section class="grid grid-cols-12 gap-3">
             <div onclick="setQuickFilter('active')"
                 class="col-span-12 sm:col-span-6 cursor-pointer bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm hover:border-sky-300 transition flex items-start justify-between gap-2">
@@ -714,40 +714,36 @@
         </div>
     </div>
 
-    <!-- ================= MODAL 6: FULLSCREEN LIGHTBOX WITH ZOOM & PAN ================= -->
+    <!-- ================= MODAL 6: FULLSCREEN LIGHTBOX WITH ZOOM, PAN & GALLERY NAV ================= -->
     <div id="lightbox-modal" class="fixed inset-0 z-[60] hidden bg-black/95 text-white flex flex-col">
-        <div class="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-10">
+        <div class="bg-slate-900/95 border-b border-slate-800 px-2.5 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-10">
             <div class="flex items-center gap-2 min-w-0">
                 <span id="lb-caption" class="text-xs sm:text-sm font-bold text-slate-200 truncate">Xem chi tiết ảnh</span>
+                <span id="lb-gallery-counter" class="hidden px-2 py-0.5 rounded-full bg-slate-800 text-sky-400 text-[11px] font-bold shrink-0">1 / 1</span>
             </div>
 
-            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap">
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <!-- Zoom Controls -->
                 <div class="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700">
                     <button onclick="adjustLightboxZoom(-0.35)" title="Thu nhỏ"
                         class="p-1.5 rounded hover:bg-slate-700 text-slate-200">
                         <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
                     </button>
-                    <span id="lb-zoom-label" class="px-1.5 text-[11px] font-bold text-sky-400 min-w-[42px] text-center">100%</span>
+                    <span id="lb-zoom-label" class="px-1 text-[11px] font-bold text-sky-400 min-w-[38px] text-center">100%</span>
                     <button onclick="adjustLightboxZoom(0.35)" title="Phóng to"
                         class="p-1.5 rounded hover:bg-slate-700 text-slate-200">
                         <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
                     </button>
                     <button onclick="resetLightboxZoom()" title="Kích thước gốc"
-                        class="px-2 py-1 rounded hover:bg-slate-700 text-[10px] font-bold text-slate-300">
+                        class="px-1.5 py-1 rounded hover:bg-slate-700 text-[10px] font-bold text-slate-300 hidden sm:inline">
                         1:1
                     </button>
                 </div>
 
                 <button onclick="setLightboxTool('pan')" id="lb-tool-pan"
-                    class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1">
+                    class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1">
                     <i data-lucide="move" class="w-3.5 h-3.5"></i>
                     <span class="hidden sm:inline">Kéo ảnh</span>
-                </button>
-                <button onclick="setLightboxTool('laser')" id="lb-tool-laser"
-                    class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center gap-1">
-                    <i data-lucide="mouse-pointer-2" class="w-3.5 h-3.5"></i>
-                    <span class="hidden sm:inline">Laser</span>
                 </button>
                 <button onclick="setLightboxTool('pen')" id="lb-tool-pen"
                     class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1">
@@ -755,11 +751,11 @@
                     <span class="hidden sm:inline">Vẽ đường mổ</span>
                 </button>
                 <button onclick="undoLightboxStroke()" title="Hoàn tác nét vẽ"
-                    class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+                    class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hidden sm:inline-flex">
                     <i data-lucide="undo-2" class="w-4 h-4"></i>
                 </button>
                 <button onclick="clearLightboxCanvas()" title="Xóa hết nét vẽ"
-                    class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+                    class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hidden sm:inline-flex">
                     <i data-lucide="eraser" class="w-4 h-4"></i>
                 </button>
                 <button onclick="shareOrSaveCurrentLightboxPhoto()" title="Lưu ảnh (gồm cả đường mổ hướng dẫn nếu có)"
@@ -767,22 +763,40 @@
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span class="hidden sm:inline">Lưu ảnh</span>
                 </button>
-                <button onclick="closeBriefingLightbox()"
-                    class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1">
+                <button onclick="closeBriefingLightbox()" aria-label="Đóng ảnh"
+                    class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1 shadow-md">
                     <i data-lucide="x" class="w-4 h-4"></i>
-                    <span>Đóng</span>
+                    <span class="hidden sm:inline">Đóng</span>
                 </button>
             </div>
         </div>
 
         <div id="lb-viewport" class="flex-1 relative flex items-center justify-center overflow-hidden p-2 select-none">
+            <!-- Nút X nổi lớn dễ bấm trên điện thoại -->
+            <button onclick="closeBriefingLightbox()" aria-label="Thoát xem ảnh"
+                class="sm:hidden absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-black/70 border border-white/25 text-white flex items-center justify-center shadow-xl active:scale-95">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <!-- Nút chuyển ảnh trước trong chuỗi hình -->
+            <button id="lb-prev-btn" onclick="prevLightboxPhoto()" aria-label="Ảnh trước"
+                class="hidden absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center shadow-xl transition active:scale-95">
+                <i data-lucide="chevron-left" class="w-6 h-6"></i>
+            </button>
+
             <div id="lb-stage" style="transform: translate(0px, 0px) scale(1); transform-origin: center center;"
                 class="relative max-w-full max-h-full flex items-center justify-center transition-transform duration-75">
                 <img id="lb-image" src="" alt="Phóng to vết thương"
                     onerror="handleDriveImgError(this, state.lbPhotoUrl, state.lbPhotoId)"
                     class="max-w-full max-h-[84vh] object-contain rounded-lg select-none pointer-events-none">
-                <canvas id="lb-canvas" class="absolute inset-0 w-full h-full cursor-crosshair touch-none"></canvas>
+                <canvas id="lb-canvas" class="absolute inset-0 w-full h-full cursor-grab touch-none"></canvas>
             </div>
+
+            <!-- Nút chuyển ảnh tiếp theo trong chuỗi hình -->
+            <button id="lb-next-btn" onclick="nextLightboxPhoto()" aria-label="Ảnh tiếp theo"
+                class="hidden absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center shadow-xl transition active:scale-95">
+                <i data-lucide="chevron-right" class="w-6 h-6"></i>
+            </button>
         </div>
     </div>
 
@@ -793,7 +807,10 @@
             <div class="flex items-center gap-2">
                 <button onclick="resetPrivacyCanvas()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold">Làm lại</button>
                 <button onclick="applyPrivacyRedaction()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-xs font-bold">Áp dụng</button>
-                <button onclick="closeModal('privacy-redact-modal')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-bold">Hủy (ESC)</button>
+                <button onclick="closeModal('privacy-redact-modal')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    <span>Đóng</span>
+                </button>
             </div>
         </div>
         <div class="flex-1 flex items-center justify-center p-4 overflow-hidden">
@@ -888,72 +905,26 @@
         </div>
     </div>
 
-    <!-- ================= MODAL 10: ACCOUNT & ADMIN PERMISSION MANAGEMENT ================= -->
-    <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto animate-fade-in">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                    <h2 class="text-lg font-extrabold text-slate-900">Tài khoản &amp; Phân quyền Khoa</h2>
-                    <p id="auth-current-email-label" class="text-xs text-sky-700 font-semibold mt-0.5"></p>
-                </div>
-                <button onclick="closeModal('auth-modal')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-                    <i data-lucide="x" class="w-5 h-5"></i>
+    <!-- ================= MODAL 9B: CONFIRM EXIT BRIEFING ================= -->
+    <div id="confirm-exit-briefing-modal" class="fixed inset-0 z-[65] hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 animate-fade-in">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Thoát chế độ Giao ban?</h3>
+                <button onclick="closeModal('confirm-exit-briefing-modal')" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
-
-            <!-- Khu vực dành riêng cho Admin thtmbvbinhchanh@gmail.com -->
-            <div id="admin-grant-section" class="hidden space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Cấp quyền đăng nhập cho thành viên Khoa</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input type="email" id="grant-email-input" placeholder="Email Gmail được cấp quyền..."
-                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <div class="flex gap-2">
-                        <select id="grant-doctor-select" class="flex-1 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
-                            <option value="bs-loc">BS Lộc</option>
-                            <option value="bs-ngoc">BS Ngọc</option>
-                            <option value="bs-nhan">BS Nhân</option>
-                            <option value="bs-giang">BS Giang</option>
-                            <option value="bs-thuan">BS Thuận</option>
-                            <option value="bs-kim">BS Kim</option>
-                        </select>
-                        <button onclick="grantNewUserAccess()"
-                            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">
-                            Cấp quyền
-                        </button>
-                    </div>
-                </div>
-
-                <div class="space-y-1.5 pt-1">
-                    <p class="text-[11px] font-bold text-slate-500">Danh sách email đang được cấp quyền:</p>
-                    <div id="authorized-users-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
-                </div>
-            </div>
-
-            <!-- Khu vực đổi mật khẩu cá nhân cho tất cả thành viên -->
-            <form onsubmit="handleChangePasswordSubmit(event)" class="space-y-2.5 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Đổi mật khẩu đăng nhập</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input type="password" id="cp-old-pass" required placeholder="Mật khẩu hiện tại" autocomplete="current-password"
-                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <input type="password" id="cp-new-pass" required minlength="6" placeholder="Mật khẩu mới (≥6 ký tự)" autocomplete="new-password"
-                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <input type="password" id="cp-confirm-pass" required minlength="6" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password"
-                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-                </div>
-                <div class="flex justify-end">
-                    <button type="submit" id="btn-change-pass"
-                        class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition">
-                        Cập nhật mật khẩu
-                    </button>
-                </div>
-            </form>
-
-            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span class="text-[11px] text-slate-500">Quản trị xóa dữ liệu: <strong>thtmbvbinhchanh@gmail.com</strong></span>
-                <button onclick="handleLogout()"
-                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5">
-                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-                    <span>Đăng xuất</span>
+            <p class="text-xs text-slate-600">
+                Bạn có chắc chắn muốn kết thúc và thoát khỏi màn hình trình chiếu Giao ban Khoa?
+            </p>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeModal('confirm-exit-briefing-modal')"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                    Ở lại
+                </button>
+                <button onclick="confirmExitBriefingMode()"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+                    Xác nhận thoát
                 </button>
             </div>
         </div>
@@ -1039,11 +1010,13 @@
             briefingMode: 'latest',
             redactPhotoIndex: null,
             pendingDeleteAction: null,
-            lbTool: 'laser',
+            lbTool: 'pan',
             lbStrokes: [],
             lbCurrentStroke: null,
             lbPhotoUrl: '',
             lbPhotoId: '',
+            lbGallery: [],
+            lbGalleryIndex: 0,
             lbZoom: 1,
             lbPanX: 0,
             lbPanY: 0,
@@ -1131,7 +1104,6 @@
             };
 
             try {
-                // Kiểm tra nhanh tài khoản mặc định/đã lưu trên máy trước để vào ngay không bị chờ lâu
                 const builtin = BUILTIN_USERS[email];
                 const savedLocalPass = localStorage.getItem('wc_local_pass_' + email);
                 const cachedAllowList = JSON.parse(localStorage.getItem('wc_allowed_emails') || '[]');
@@ -1158,7 +1130,6 @@
                     return;
                 }
 
-                // Nếu chưa khớp trên máy (ví dụ đổi mật khẩu từ máy khác), gọi song song Fetch & JSONP lên Google Drive
                 const res = await new Promise((resolve) => {
                     let settled = false;
                     let pending = 2;
@@ -1620,7 +1591,6 @@
             const fileId = extractDriveFileId(url);
             if (!fileId) return url;
             if (state.photoDataCache[fileId]) return state.photoDataCache[fileId];
-            // Dùng lh3.googleusercontent.com giúp Safari iOS & Chrome Mobile tải ảnh nhanh và ít bị chặn cookie hơn
             return `https://lh3.googleusercontent.com/d/${fileId}=${size}`;
         }
 
@@ -1801,13 +1771,11 @@
                 return;
             }
 
-            // Bước 1: Thử link thumbnail chuẩn của Drive
             if (step === 0) {
                 imgEl.src = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
                 return;
             }
 
-            // Bước 2: Kéo trực tiếp ảnh Base64 qua Apps Script và lưu cache IndexedDB trên điện thoại
             imgEl.classList.add('animate-pulse');
             getOrFetchPhotoDataUrl(fileId).then((dataUrl) => {
                 imgEl.classList.remove('animate-pulse');
@@ -2082,7 +2050,6 @@
                 }
             };
 
-            // Đua đồng thời cả 3 kênh (JSONP + GET + POST) — giống hệt luồng chạy ổn định nhất
             let result = await new Promise((resolve) => {
                 let settled = false;
                 let pending = 3;
@@ -2139,7 +2106,6 @@
                 const reqTimeout = runDeepFolderScan ? 35000 : 25000;
                 let rawPayload = await fetchCloudDatabase(params, reqTimeout);
 
-                // Nếu lần gọi đầu vừa trùng lúc mạng chập chờn sau khi xóa cache, tự động thử lại thêm 1 nhịp
                 if (!rawPayload) {
                     params._t = Date.now() + 1;
                     rawPayload = await fetchCloudDatabase(params, reqTimeout);
@@ -2281,7 +2247,6 @@
                         await saveCachedPhotoIDB(ph.id, ph.dataUrl);
                     }
 
-                    // Đẩy song song từng nhóm 2 tệp qua op='uploadPhotoFast' (không bị nghẽn LockService trên Google Apps Script)
                     const CONCURRENCY = 2;
                     for (let i = 0; i < newMedia.length; i += CONCURRENCY) {
                         const chunk = newMedia.slice(i, i + CONCURRENCY);
@@ -2324,7 +2289,6 @@
                     }
                 }
 
-                // Sau khi các tệp đã có fileId trên Drive, ghi nhận metadata 1 lần duy nhất
                 const finalPatientPayload = {
                     ...patientObj,
                     name: formatPatientNameUpper(patientObj.name),
@@ -3347,19 +3311,33 @@
             document.getElementById('briefing-modal').classList.add('hidden');
         }
 
+        function requestCloseBriefingMode() {
+            document.getElementById('confirm-exit-briefing-modal').classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function confirmExitBriefingMode() {
+            closeModal('confirm-exit-briefing-modal');
+            closeBriefingMode();
+        }
+
         function switchBriefingViewMode(mode) {
             state.briefingMode = mode;
             const isLatest = mode === 'latest';
-            document.getElementById('br-latest-container').classList.toggle('hidden', !isLatest);
-            document.getElementById('br-sidebyside-container').classList.toggle('hidden', isLatest);
+            document.getElementById('br-latest-container')?.classList.toggle('hidden', !isLatest);
+            document.getElementById('br-sidebyside-container')?.classList.toggle('hidden', isLatest);
 
             const activeCls = 'px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white transition';
             const inactiveCls = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
-            document.getElementById('br-mode-latest').className = isLatest ? activeCls : inactiveCls;
-            document.getElementById('br-mode-sidebyside').className = !isLatest ? activeCls : inactiveCls;
+            const latestBtn = document.getElementById('br-mode-latest');
+            const sideBtn = document.getElementById('br-mode-sidebyside');
+            if (latestBtn) latestBtn.className = isLatest ? activeCls : inactiveCls;
+            if (sideBtn) sideBtn.className = !isLatest ? activeCls : inactiveCls;
 
-            document.getElementById('br-mode-latest-m').className = isLatest ? 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
-            document.getElementById('br-mode-sidebyside-m').className = !isLatest ? 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
+            const latestBtnM = document.getElementById('br-mode-latest-m');
+            const sideBtnM = document.getElementById('br-mode-sidebyside-m');
+            if (latestBtnM) latestBtnM.className = isLatest ? 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
+            if (sideBtnM) sideBtnM.className = !isLatest ? 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
             renderBriefingComparison();
         }
 
@@ -3646,6 +3624,11 @@
             state.lbPhotoId = photoId;
             state.lbStrokes = [];
             state.lbCurrentStroke = null;
+            state.lbGallery = collectCurrentLightboxGallery(rawUrl, photoId);
+            const foundIdx = state.lbGallery.findIndex(item =>
+                (photoId && item.photoId === photoId) || (rawUrl && item.rawUrl === rawUrl)
+            );
+            state.lbGalleryIndex = foundIdx >= 0 ? foundIdx : 0;
             resetLightboxZoom();
 
             const img = document.getElementById('lb-image');
@@ -3655,11 +3638,105 @@
             img.src = normalizeDriveImageUrl(rawUrl, 'w1600', photoId);
             document.getElementById('lb-caption').textContent = caption || 'Xem chi tiết ảnh';
 
+            updateLightboxGalleryControls();
             document.getElementById('lightbox-modal').classList.remove('hidden');
-            setLightboxTool('laser');
+            setLightboxTool('pan');
             img.onload = () => resizeLightboxCanvas();
             setTimeout(resizeLightboxCanvas, 100);
             refreshIcons();
+        }
+
+        function collectCurrentLightboxGallery(fallbackUrl, fallbackPhotoId) {
+            const list = [];
+            const isBriefingOpen = !document.getElementById('briefing-modal').classList.contains('hidden');
+
+            if (isBriefingOpen && state.briefingList[state.briefingIndex]) {
+                const pt = state.briefingList[state.briefingIndex];
+                const sessions = pt.sessions || [];
+                const idxA = parseInt(document.getElementById('br-session-a').value || '0', 10);
+                const idxB = parseInt(document.getElementById('br-session-b').value || String(Math.max(0, sessions.length - 1)), 10);
+                const targetSessions = state.briefingMode === 'sidebyside'
+                    ? [sessions[idxA], sessions[idxB]].filter(Boolean)
+                    : [sessions[idxB] || sessions[sessions.length - 1]].filter(Boolean);
+
+                targetSessions.forEach(ses => {
+                    (ses.photos || []).forEach((ph, i) => {
+                        if (!isVideoItem(ph)) {
+                            list.push({
+                                rawUrl: ph.dataUrl,
+                                photoId: ph.id || '',
+                                caption: `${pt.name} - ${ses.milestone || ''} - Góc ${i + 1}`
+                            });
+                        }
+                    });
+                });
+            } else if (state.activePatientId) {
+                const pt = state.patients.find(p => p.id === state.activePatientId);
+                if (pt) {
+                    [...(pt.sessions || [])].reverse().forEach(ses => {
+                        (ses.photos || []).forEach((ph, i) => {
+                            if (!isVideoItem(ph)) {
+                                list.push({
+                                    rawUrl: ph.dataUrl,
+                                    photoId: ph.id || '',
+                                    caption: `${pt.name} - ${ses.milestone || ''} (${ses.date || ''}) - Góc ${i + 1}`
+                                });
+                            }
+                        });
+                    });
+                }
+            }
+
+            if (list.length === 0 && fallbackUrl) {
+                list.push({ rawUrl: fallbackUrl, photoId: fallbackPhotoId || '', caption: 'Xem chi tiết ảnh' });
+            }
+            return list;
+        }
+
+        function updateLightboxGalleryControls() {
+            const hasMulti = state.lbGallery && state.lbGallery.length > 1;
+            const prevBtn = document.getElementById('lb-prev-btn');
+            const nextBtn = document.getElementById('lb-next-btn');
+            const counter = document.getElementById('lb-gallery-counter');
+            if (prevBtn) prevBtn.classList.toggle('hidden', !hasMulti);
+            if (nextBtn) nextBtn.classList.toggle('hidden', !hasMulti);
+            if (counter) {
+                counter.classList.toggle('hidden', !hasMulti);
+                if (hasMulti) {
+                    counter.textContent = `${state.lbGalleryIndex + 1} / ${state.lbGallery.length}`;
+                }
+            }
+        }
+
+        function showLightboxGalleryIndex(newIdx) {
+            if (!state.lbGallery || state.lbGallery.length <= 1) return;
+            const len = state.lbGallery.length;
+            state.lbGalleryIndex = ((newIdx % len) + len) % len;
+            const item = state.lbGallery[state.lbGalleryIndex];
+            if (!item) return;
+
+            state.lbPhotoUrl = item.rawUrl;
+            state.lbPhotoId = item.photoId;
+            state.lbStrokes = [];
+            state.lbCurrentStroke = null;
+            resetLightboxZoom();
+
+            const img = document.getElementById('lb-image');
+            img.dataset.retryStep = '0';
+            img.dataset.fileId = extractDriveFileId(item.rawUrl) || '';
+            img.onerror = () => handleDriveImgError(img, item.rawUrl, item.photoId);
+            img.src = normalizeDriveImageUrl(item.rawUrl, 'w1600', item.photoId);
+            document.getElementById('lb-caption').textContent = item.caption || 'Xem chi tiết ảnh';
+            updateLightboxGalleryControls();
+            setTimeout(resizeLightboxCanvas, 100);
+        }
+
+        function prevLightboxPhoto() {
+            showLightboxGalleryIndex(state.lbGalleryIndex - 1);
+        }
+
+        function nextLightboxPhoto() {
+            showLightboxGalleryIndex(state.lbGalleryIndex + 1);
         }
 
         function closeBriefingLightbox() {
@@ -3683,9 +3760,6 @@
             }
             document.getElementById('lb-tool-pan').className = tool === 'pan'
                 ? 'px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1'
-                : 'px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1';
-            document.getElementById('lb-tool-laser').className = tool === 'laser'
-                ? 'px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center gap-1'
                 : 'px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1';
             document.getElementById('lb-tool-pen').className = tool === 'pen'
                 ? 'px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold flex items-center gap-1'
@@ -4042,11 +4116,15 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 if (!document.getElementById('lightbox-modal').classList.contains('hidden')) return closeBriefingLightbox();
+                if (!document.getElementById('confirm-exit-briefing-modal').classList.contains('hidden')) return closeModal('confirm-exit-briefing-modal');
                 if (!document.getElementById('privacy-redact-modal').classList.contains('hidden')) return closeModal('privacy-redact-modal');
                 if (!document.getElementById('delete-patient-modal').classList.contains('hidden')) return closeModal('delete-patient-modal');
-                if (!document.getElementById('briefing-modal').classList.contains('hidden')) return closeBriefingMode();
+                if (!document.getElementById('briefing-modal').classList.contains('hidden')) return requestCloseBriefingMode();
                 ['update-modal', 'detail-modal', 'new-patient-modal', 'doctor-modal', 'cloud-settings-modal', 'auth-modal'].forEach(closeModal);
-            } else if (!document.getElementById('briefing-modal').classList.contains('hidden') && document.getElementById('lightbox-modal').classList.contains('hidden')) {
+            } else if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
+                if (e.key === 'ArrowRight') nextLightboxPhoto();
+                if (e.key === 'ArrowLeft') prevLightboxPhoto();
+            } else if (!document.getElementById('briefing-modal').classList.contains('hidden')) {
                 if (e.key === 'ArrowRight') nextBriefingSlide();
                 if (e.key === 'ArrowLeft') prevBriefingSlide();
             }
