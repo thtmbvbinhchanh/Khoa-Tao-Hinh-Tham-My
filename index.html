@@ -224,11 +224,17 @@
                     class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition active:scale-95 shrink-0">
                     <i data-lucide="image-down" class="w-4 h-4 text-sky-600"></i>
                     <span class="hidden lg:inline">Tải lại ảnh</span>
-                <button onclick="openBriefingLightbox" class="hidden"></button>
-                <button onclick="requestCloseBriefingMode()"
-                    class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1">
-                    <i data-lucide="x" class="w-4 h-4"></i>
-                    <span>Thoát</span>
+                </button>
+
+                <button onclick="openCloudSettingsModal()" title="Cài đặt đồng bộ Google Drive"
+                    class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                </button>
+
+                <button onclick="handleLogout()" title="Đăng xuất để đăng nhập tài khoản khác"
+                    class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Đăng xuất</span>
                 </button>
             </div>
         </div>
@@ -978,6 +984,77 @@
                 <button onclick="confirmExitBriefingMode()"
                     class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
                     Xác nhận thoát
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL 10: ACCOUNT & ADMIN PERMISSION MANAGEMENT ================= -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto animate-fade-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-lg font-extrabold text-slate-900">Tài khoản &amp; Phân quyền Khoa</h2>
+                    <p id="auth-current-email-label" class="text-xs text-sky-700 font-semibold mt-0.5"></p>
+                </div>
+                <button onclick="closeModal('auth-modal')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Khu vực dành riêng cho Admin thtmbvbinhchanh@gmail.com -->
+            <div id="admin-grant-section" class="hidden space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Cấp quyền đăng nhập cho thành viên Khoa</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="email" id="grant-email-input" placeholder="Email Gmail được cấp quyền..."
+                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <div class="flex gap-2">
+                        <select id="grant-doctor-select" class="flex-1 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                            <option value="bs-loc">BS Lộc</option>
+                            <option value="bs-ngoc">BS Ngọc</option>
+                            <option value="bs-nhan">BS Nhân</option>
+                            <option value="bs-giang">BS Giang</option>
+                            <option value="bs-thuan">BS Thuận</option>
+                            <option value="bs-kim">BS Kim</option>
+                        </select>
+                        <button onclick="grantNewUserAccess()"
+                            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">
+                            Cấp quyền
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5 pt-1">
+                    <p class="text-[11px] font-bold text-slate-500">Danh sách email đang được cấp quyền:</p>
+                    <div id="authorized-users-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
+                </div>
+            </div>
+
+            <!-- Khu vực đổi mật khẩu cá nhân cho tất cả thành viên -->
+            <form onsubmit="handleChangePasswordSubmit(event)" class="space-y-2.5 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Đổi mật khẩu đăng nhập</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input type="password" id="cp-old-pass" required placeholder="Mật khẩu hiện tại" autocomplete="current-password"
+                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <input type="password" id="cp-new-pass" required minlength="6" placeholder="Mật khẩu mới (≥6 ký tự)" autocomplete="new-password"
+                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <input type="password" id="cp-confirm-pass" required minlength="6" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password"
+                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" id="btn-change-pass"
+                        class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition">
+                        Cập nhật mật khẩu
+                    </button>
+                </div>
+            </form>
+
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                <span class="text-[11px] text-slate-500">Quản trị xóa dữ liệu: <strong>thtmbvbinhchanh@gmail.com</strong></span>
+                <button onclick="handleLogout()"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    <span>Đăng xuất</span>
                 </button>
             </div>
         </div>
